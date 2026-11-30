@@ -1,6 +1,7 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
+import { NEVER } from 'rxjs';
 
 import { SignupComponent } from './signup.component';
 import { AuthService } from '../../../core/services/auth.service';
@@ -55,6 +56,27 @@ describe('SignupComponent', () => {
         '.terms-checkbox input[type="checkbox"]'
       )?.checked
     ).toBeFalse();
+  });
+
+  it('onSubmit_agreementTicked_sendsTheConsentWithTheSignup', () => {
+    const fixture = TestBed.createComponent(SignupComponent);
+    fixture.detectChanges();
+    const authService = TestBed.inject(AuthService) as jasmine.SpyObj<AuthService>;
+    authService.signup.and.returnValue(NEVER);
+    fixture.componentInstance.signupForm.setValue({
+      firstName: 'Thandi',
+      lastName: 'Mokoena',
+      email: 'thandi@example.com',
+      password: 'Str0ng!Passw0rd',
+      confirmPassword: 'Str0ng!Passw0rd',
+      agreeTerms: true,
+    });
+
+    fixture.componentInstance.onSubmit();
+
+    expect(authService.signup).toHaveBeenCalledOnceWith(
+      jasmine.objectContaining({ email: 'thandi@example.com', acceptedPrivacyPolicy: true })
+    );
   });
 
   it('passwordHint_wrapsOntoTwoLines_growsInsteadOfCoveringConfirmPassword', () => {

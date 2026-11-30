@@ -87,6 +87,7 @@ export class SignupComponent {
         lastName: this.signupForm.get('lastName')?.value,
         email: this.signupForm.get('email')?.value,
         password: this.signupForm.get('password')?.value,
+        acceptedPrivacyPolicy: this.signupForm.get('agreeTerms')?.value === true,
       };
 
       this.authService.signup(signupData).subscribe({
