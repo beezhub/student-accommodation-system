@@ -14,6 +14,7 @@ describe('hidesToolbar', () => {
   it('hidesToolbar_privacyPolicy_hidesTheNavbar', () => {
     // Public page with its own header: the navbar's account menu assumes a signed-in user.
     expect(hidesToolbar('/privacy')).toBeTrue();
+    expect(hidesToolbar('/terms')).toBeTrue();
   });
 
   it('hidesToolbar_studentPages_keepsTheNavbar', () => {

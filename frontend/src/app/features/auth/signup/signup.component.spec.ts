@@ -38,6 +38,19 @@ describe('SignupComponent', () => {
     expect(link.rel).toContain('noopener');
   });
 
+  it('termsLink_always_opensTheTermsInANewTab', () => {
+    const fixture = TestBed.createComponent(SignupComponent);
+    fixture.detectChanges();
+
+    const link = (fixture.nativeElement as HTMLElement).querySelector<HTMLAnchorElement>(
+      'a.terms-of-service-link'
+    );
+
+    expect(link?.getAttribute('href')).toBe('/terms');
+    expect(link?.target).toBe('_blank');
+    expect(link?.rel).toContain('noopener');
+  });
+
   it('privacyLink_clicked_leavesTheAgreementUnticked', () => {
     const fixture = TestBed.createComponent(SignupComponent);
     fixture.detectChanges();

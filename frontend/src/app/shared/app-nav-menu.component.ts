@@ -84,6 +84,10 @@ import { NotificationsComponent } from './notifications/notifications.component'
         <mat-icon>privacy_tip</mat-icon>
         Privacy Policy
       </a>
+      <a mat-menu-item routerLink="/terms" class="nav-menu-terms">
+        <mat-icon>gavel</mat-icon>
+        Terms of Service
+      </a>
       <mat-divider></mat-divider>
       <button mat-menu-item class="nav-menu-logout" (click)="logout.emit()">
         <mat-icon>logout</mat-icon>
@@ -119,6 +123,10 @@ import { NotificationsComponent } from './notifications/notifications.component'
       <a mat-menu-item routerLink="/privacy" class="nav-menu-privacy">
         <mat-icon>privacy_tip</mat-icon>
         Privacy Policy
+      </a>
+      <a mat-menu-item routerLink="/terms" class="nav-menu-terms">
+        <mat-icon>gavel</mat-icon>
+        Terms of Service
       </a>
       <mat-divider></mat-divider>
       <button mat-menu-item (click)="logout.emit()">

@@ -324,5 +324,13 @@ export const routes: Routes = [
         (m) => m.PrivacyPolicyComponent
       ),
   },
+  // Public for the same reason: signup asks students to accept it.
+  {
+    path: 'terms',
+    loadComponent: () =>
+      import('./features/legal/terms-of-service/terms-of-service.component').then(
+        (m) => m.TermsOfServiceComponent
+      ),
+  },
   { path: '**', redirectTo: '/home' },
 ];

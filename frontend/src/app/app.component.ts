@@ -34,6 +34,7 @@ const TOOLBAR_HIDDEN_ROUTES = [
   '/application-review',
   '/application-confirmation',
   '/privacy',
+  '/terms',
 ];
 
 /** True when `url` is one of those pages, with or without a query string. */

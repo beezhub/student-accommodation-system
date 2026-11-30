@@ -157,4 +157,16 @@ describe('AppNavMenuComponent privacy policy link', () => {
 
     expect(link?.getAttribute('href')).toBe('/privacy');
   });
+
+  it('termsLink_bothMenus_linkToTheTerms', () => {
+    for (const trigger of ['.nav-avatar', '.nav-hamburger']) {
+      openMenu(trigger);
+      const terms = TestBed.inject(OverlayContainer)
+        .getContainerElement()
+        .querySelector<HTMLAnchorElement>('a.nav-menu-terms');
+
+      expect(terms?.getAttribute('href')).withContext(trigger).toBe('/terms');
+      TestBed.resetTestingModule();
+    }
+  });
 });
