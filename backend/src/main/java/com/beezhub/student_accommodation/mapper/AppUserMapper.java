@@ -23,9 +23,9 @@ public interface AppUserMapper {
     @Mapping(target = "userRole", constant = "STUDENT")
     @Mapping(target = "emailVerified", constant = "false")
     @Mapping(target = "mustChangePassword", constant = "false")
+    @Mapping(target = "lastLoginAt", ignore = true)
     @Mapping(target = "accountLockedUntil", ignore = true)
     @Mapping(target = "failedLoginAttempts", ignore = true)
-    @Mapping(target = "lastLoginAt", ignore = true)
     AppUser toEntity(SignupRequest signupRequest, String password);
 
     // Admin-created users: every role except STUDENT (UserManagementService.validateAdminCreatableRole).
@@ -40,9 +40,9 @@ public interface AppUserMapper {
     @Mapping(target = "userRole", expression = "java(mapAdminRole(request.getUserRole()))")
     @Mapping(target = "emailVerified", constant = "true")
     @Mapping(target = "mustChangePassword", constant = "true")
+    @Mapping(target = "lastLoginAt", ignore = true)
     @Mapping(target = "accountLockedUntil", ignore = true)
     @Mapping(target = "failedLoginAttempts", ignore = true)
-    @Mapping(target = "lastLoginAt", ignore = true)
     AppUser toEntityFromAdminRequest(CreateUserRequest request, String password);
 
     @Mapping(target = "accountLockedUntil", source = "accountLockedUntil")
