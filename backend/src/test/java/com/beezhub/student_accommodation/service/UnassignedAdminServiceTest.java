@@ -8,6 +8,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.beezhub.student_accommodation.exceptions.InactiveTenantException;
@@ -168,6 +169,21 @@ class UnassignedAdminServiceTest {
         assertThat(event.getValue().admin()).isSameAs(user);
         assertThat(event.getValue().admin().getTenantId()).isEqualTo(OWNING_TENANT);
         assertThat(event.getValue().company()).isSameAs(company);
+    }
+
+    /** GH-419: the welcome is written for a company admin, and only company admins get it. */
+    @ParameterizedTest
+    @EnumSource(value = UserRole.class, names = {"BUILDING_STAFF", "ADMIN"})
+    void assignTenant_notACompanyAdmin_isAssignedButNotWelcomed(UserRole role) {
+        AppUser user = strandedAdmin(1L, role);
+        when(tenantService.requireTenantAcceptingNewRecords(OWNING_TENANT)).thenReturn(company());
+        when(appUserRepository.findById(1L)).thenReturn(Optional.of(user));
+        when(appUserRepository.save(any(AppUser.class))).thenAnswer(i -> i.getArgument(0));
+
+        service.assignTenant(1L, OWNING_TENANT);
+
+        assertThat(user.getTenantId()).isEqualTo(OWNING_TENANT);
+        verifyNoInteractions(eventPublisher);
     }
 
     @Test

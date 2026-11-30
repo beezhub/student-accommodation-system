@@ -78,8 +78,10 @@ public class UnassignedAdminService {
      * with, so without this the account would keep its platform-wide access until that token
      * expired, which is up to four hours after the reassignment.
      *
-     * <p>This is the moment the account can sign in, so it is sent a welcome email naming the
-     * company, once the assignment commits (GH-419).
+     * <p>This is the moment the account can sign in, so a company admin is sent a welcome email
+     * naming the company, once the assignment commits (GH-419). Building staff and the deprecated
+     * ADMIN role are assigned the same way but get no email: the welcome is written for a company
+     * admin, and only company admins were asked for.
      */
     @Transactional
     public UnassignedAdminResponseDto assignTenant(Long userId, Long tenantId) {
@@ -111,7 +113,9 @@ public class UnassignedAdminService {
 
         tokenBlacklistService.revokeTokensIssuedBefore(
                 saved.getEmail(), Instant.now(), TOKEN_REVOCATION_MARKER_TTL_SECONDS);
-        eventPublisher.publishEvent(new AdminTenantAssignedEvent(saved, tenant));
+        if (saved.getUserRole() == UserRole.TENANT_ADMIN) {
+            eventPublisher.publishEvent(new AdminTenantAssignedEvent(saved, tenant));
+        }
 
         log.info("action=adminTenantAssigned userId={} tenantId={} tenantName={}",
                 userId, tenantId, tenant.getName());

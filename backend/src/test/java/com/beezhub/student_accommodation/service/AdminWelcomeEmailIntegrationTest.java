@@ -1,6 +1,7 @@
 package com.beezhub.student_accommodation.service;
 
 import com.beezhub.student_accommodation.AbstractIntegrationTest;
+import com.beezhub.student_accommodation.model.dto.CreateUserRequest;
 import com.beezhub.student_accommodation.model.entity.AppUser;
 import com.beezhub.student_accommodation.model.entity.Tenant;
 import com.beezhub.student_accommodation.model.enums.UserRole;
@@ -22,8 +23,9 @@ import java.util.Map;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * GH-419: an admin account added to a company is welcomed once the assignment commits, through the
- * after-commit listener on the notification executor, and a rolled-back assignment sends nothing.
+ * GH-419: an admin account added to a company, or created with one, is welcomed once that
+ * commits, through the after-commit listener on the notification executor, and a rolled-back
+ * assignment sends nothing.
  */
 @DisplayName("Admin welcome email on assignment to a company (integration)")
 class AdminWelcomeEmailIntegrationTest extends AbstractIntegrationTest {
@@ -37,9 +39,11 @@ class AdminWelcomeEmailIntegrationTest extends AbstractIntegrationTest {
     @Autowired TenantRepository tenantRepository;
     @Autowired AppUserRepository appUserRepository;
     @Autowired UnassignedAdminService unassignedAdminService;
+    @Autowired UserManagementService userManagementService;
 
     private Tenant company;
     private AppUser admin;
+    private Long createdAdminId;
 
     @BeforeEach
     void setUp() {
@@ -69,9 +73,11 @@ class AdminWelcomeEmailIntegrationTest extends AbstractIntegrationTest {
         // The welcome is written by an async listener after commit.
         Thread.sleep(1500);
         TenantContext.clear();
-        jdbc.update("DELETE FROM notification WHERE user_id = ?", admin.getId());
-        jdbc.update("DELETE FROM user_notifications WHERE user_id = ?", admin.getId());
-        jdbc.update("DELETE FROM app_user WHERE id = ?", admin.getId());
+        for (Long userId : createdAdminId == null ? List.of(admin.getId()) : List.of(admin.getId(), createdAdminId)) {
+            jdbc.update("DELETE FROM notification WHERE user_id = ?", userId);
+            jdbc.update("DELETE FROM user_notifications WHERE user_id = ?", userId);
+            jdbc.update("DELETE FROM app_user WHERE id = ?", userId);
+        }
         jdbc.update("DELETE FROM activity_logs WHERE tenant_id = ?", company.getId());
         jdbc.update("DELETE FROM tenant WHERE id = ?", company.getId());
     }
@@ -104,14 +110,43 @@ class AdminWelcomeEmailIntegrationTest extends AbstractIntegrationTest {
                 .isEqualTo(TenantContext.PLATFORM_TENANT_ID);
     }
 
+    @Test
+    @DisplayName("Creating a company admin with its company sends one welcome after the commit")
+    void createUser_tenantAdminWithCompany_sendsOneWelcome() throws InterruptedException {
+        CreateUserRequest request = new CreateUserRequest();
+        request.setEmail("created." + System.nanoTime() + "@test.com");
+        request.setPassword("Password123!");
+        request.setFirstName("Cara");
+        request.setLastName("Created");
+        request.setUserRole("TENANT_ADMIN");
+        request.setTenantId(company.getId());
+
+        TenantContext.setTenantId(TenantContext.PLATFORM_TENANT_ID);
+        try {
+            userManagementService.createUser(request);
+        } finally {
+            TenantContext.clear();
+        }
+        createdAdminId = jdbc.queryForObject(
+                "SELECT id FROM app_user WHERE email = ?", Long.class, request.getEmail());
+
+        Map<String, Object> row = awaitSent(createdAdminId);
+        assertThat((String) row.get("template_data")).contains(company.getName()).contains("/login");
+        assertThat(jdbc.queryForList(WELCOME_ROWS, createdAdminId)).hasSize(1);
+    }
+
     private Map<String, Object> awaitSent() throws InterruptedException {
+        return awaitSent(admin.getId());
+    }
+
+    private Map<String, Object> awaitSent(Long userId) throws InterruptedException {
         for (int i = 0; i < 100; i++) {
-            List<Map<String, Object>> rows = jdbc.queryForList(WELCOME_ROWS, admin.getId());
+            List<Map<String, Object>> rows = jdbc.queryForList(WELCOME_ROWS, userId);
             if (!rows.isEmpty() && "SENT".equals(rows.get(0).get("notification_status"))) {
                 return rows.get(0);
             }
             Thread.sleep(100);
         }
-        throw new AssertionError("no welcome sent for user " + admin.getId());
+        throw new AssertionError("no welcome sent for user " + userId);
     }
 }

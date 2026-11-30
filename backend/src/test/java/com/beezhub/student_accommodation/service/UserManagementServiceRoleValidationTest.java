@@ -5,7 +5,9 @@ import com.beezhub.student_accommodation.mapper.AppUserMapper;
 import com.beezhub.student_accommodation.model.dto.CreateUserRequest;
 import com.beezhub.student_accommodation.model.dto.UserData;
 import com.beezhub.student_accommodation.model.entity.AppUser;
+import com.beezhub.student_accommodation.model.entity.Tenant;
 import com.beezhub.student_accommodation.model.enums.UserRole;
+import com.beezhub.student_accommodation.model.event.AdminTenantAssignedEvent;
 import com.beezhub.student_accommodation.repository.AppUserRepository;
 import com.beezhub.student_accommodation.exceptions.InactiveTenantException;
 import com.beezhub.student_accommodation.exceptions.TenantNotFoundException;
@@ -21,6 +23,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
 import com.beezhub.student_accommodation.exceptions.UserNotFoundException;
@@ -57,6 +60,9 @@ class UserManagementServiceRoleValidationTest {
     @Mock
     private AppUserMapper appUserMapper;
 
+    @Mock
+    private ApplicationEventPublisher eventPublisher;
+
     @InjectMocks
     private UserManagementService userManagementService;
 
@@ -86,6 +92,9 @@ class UserManagementServiceRoleValidationTest {
     @BeforeEach
     void setUp() {
         when(userRepository.findByEmail(anyString())).thenReturn(Optional.empty());
+        // Any company asked for exists and is active, unless a test says otherwise.
+        when(tenantService.requireTenantAcceptingNewRecords(any())).thenAnswer(invocation ->
+                Tenant.builder().id(invocation.getArgument(0)).name("Company A").isActive(true).build());
     }
 
     private void stubPasswordEncoder() {
@@ -188,6 +197,44 @@ class UserManagementServiceRoleValidationTest {
 
         assertThat(saved.getTenantId()).isEqualTo(7L);
         assertThat(saved.getAccountLockedUntil()).isNull();
+    }
+
+    /** GH-419: created with its company, the account can sign in now, so it is welcomed now. */
+    @Test
+    @DisplayName("A TENANT_ADMIN created with a company is sent the admin welcome")
+    void createUser_tenantAdminWithCompany_publishesWelcome() {
+        stubSuccessfulCreate(UserRole.TENANT_ADMIN);
+
+        userManagementService.createUser(buildRequest("Tenant_Admin", 7L));
+
+        ArgumentCaptor<AdminTenantAssignedEvent> event = ArgumentCaptor.forClass(AdminTenantAssignedEvent.class);
+        verify(eventPublisher).publishEvent(event.capture());
+        assertThat(event.getValue().admin().getEmail()).isEqualTo("test@example.com");
+        assertThat(event.getValue().company().getId()).isEqualTo(7L);
+    }
+
+    /** GH-419: no "waiting for a company" email. The welcome goes out when a company adds it. */
+    @Test
+    @DisplayName("A TENANT_ADMIN created without a company is sent nothing")
+    void createUser_tenantAdminWithoutCompany_publishesNothing() {
+        stubSuccessfulCreate(UserRole.TENANT_ADMIN);
+
+        userManagementService.createUser(buildRequest("Tenant_Admin"));
+
+        verifyNoInteractions(eventPublisher);
+    }
+
+    /** GH-419: the welcome is for company admins only. */
+    @Test
+    @DisplayName("BUILDING_STAFF and platform accounts are sent no admin welcome")
+    void createUser_otherRoles_publishNothing() {
+        stubSuccessfulCreate(UserRole.BUILDING_STAFF);
+        userManagementService.createUser(buildRequest("Building_Staff", 7L));
+
+        stubSuccessfulCreate(UserRole.PLATFORM_ADMIN);
+        userManagementService.createUser(buildRequest("Platform_Admin"));
+
+        verifyNoInteractions(eventPublisher);
     }
 
     /** Only "no company" waits. Naming the platform tenant outright is the GH-146 mistake. */
