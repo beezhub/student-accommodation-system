@@ -53,6 +53,10 @@ public class AppUser implements TenantAware {
     @Column(name = "account_locked_until")
     private LocalDateTime accountLockedUntil;
 
+    /** Last successful sign-in; null if none since it was first recorded (#584). */
+    @Column(name = "last_login_at")
+    private LocalDateTime lastLoginAt;
+
     @Column(name = "failed_login_attempts")
     @Builder.Default
     private Integer failedLoginAttempts = 0;

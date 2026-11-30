@@ -4,6 +4,7 @@ import com.beezhub.student_accommodation.exceptions.EmailAlreadyRegisteredExcept
 import com.beezhub.student_accommodation.exceptions.UnassignedAdminUnlockException;
 import com.beezhub.student_accommodation.exceptions.UserNotFoundException;
 import com.beezhub.student_accommodation.mapper.AppUserMapper;
+import com.beezhub.student_accommodation.model.dto.DeleteAccountRequest;
 import com.beezhub.student_accommodation.model.dto.LoginResponse;
 import com.beezhub.student_accommodation.model.dto.SignupRequest;
 import com.beezhub.student_accommodation.model.dto.UserData;
@@ -75,6 +76,9 @@ class AuthServiceTest {
 
     @Mock
     private Counter counter;
+
+    @Mock
+    private AccountDeletionService accountDeletionService;
 
     @InjectMocks
     private AuthService authService;
@@ -314,6 +318,68 @@ class AuthServiceTest {
         verify(loginAttemptService).loginSucceeded(1L);
         assertEquals(0, appUser.getFailedLoginAttempts());
         verify(userRepository).save(appUser);
+    }
+
+    /** #584: inactive accounts are found by their last sign-in, so every success records it. */
+    @Test
+    void validateLogin_success_recordsTheSignIn() {
+        when(userRepository.findByEmail("test@example.com")).thenReturn(Optional.of(appUser));
+        Authentication auth = mock(Authentication.class);
+        when(auth.getPrincipal()).thenReturn(userDetails);
+        when(authenticationManager.authenticate(any(UsernamePasswordAuthenticationToken.class))).thenReturn(auth);
+        when(jwtUtil.generateToken(eq(userDetails), anyBoolean())).thenReturn("token");
+        when(appUserMapper.toUserData(appUser)).thenReturn(userData);
+        LocalDateTime before = LocalDateTime.now();
+
+        authService.validateLogin("test@example.com", "password");
+
+        assertNotNull(appUser.getLastLoginAt());
+        assertFalse(appUser.getLastLoginAt().isBefore(before));
+        verify(userRepository).save(appUser);
+    }
+
+    @Test
+    void validateLogin_failure_doesNotRecordASignIn() {
+        when(userRepository.findByEmail("test@example.com")).thenReturn(Optional.of(appUser));
+        when(authenticationManager.authenticate(any(UsernamePasswordAuthenticationToken.class)))
+                .thenThrow(new BadCredentialsException("Bad credentials"));
+
+        assertThrows(BadCredentialsException.class, () -> authService.validateLogin("test@example.com", "password"));
+
+        assertNull(appUser.getLastLoginAt());
+    }
+
+    /** #584: the deletion steps moved to AccountDeletionService; the password check stays here. */
+    @Test
+    void deleteAccount_rightPassword_deletesThroughTheSharedServiceAndRevokesTheToken() {
+        Authentication authentication = mock(Authentication.class);
+        when(authentication.getName()).thenReturn("test@example.com");
+        when(authentication.getCredentials()).thenReturn("valid.jwt.token");
+        when(userRepository.findByEmail("test@example.com")).thenReturn(Optional.of(appUser));
+        when(passwordEncoder.matches("secret", "encodedPassword")).thenReturn(true);
+        when(jwtUtil.extractJti("valid.jwt.token")).thenReturn("jti-123");
+        when(jwtUtil.getRemainingTtlSeconds("valid.jwt.token")).thenReturn(10L);
+        DeleteAccountRequest request = new DeleteAccountRequest();
+        request.setPassword("secret");
+
+        authService.deleteAccount(request, authentication);
+
+        verify(accountDeletionService).delete(appUser);
+        verify(tokenBlacklistService).blacklistToken(eq("jti-123"), anyLong());
+    }
+
+    @Test
+    void deleteAccount_wrongPassword_deletesNothing() {
+        Authentication authentication = mock(Authentication.class);
+        when(authentication.getName()).thenReturn("test@example.com");
+        when(userRepository.findByEmail("test@example.com")).thenReturn(Optional.of(appUser));
+        when(passwordEncoder.matches("wrong", "encodedPassword")).thenReturn(false);
+        DeleteAccountRequest request = new DeleteAccountRequest();
+        request.setPassword("wrong");
+
+        assertThrows(BadCredentialsException.class, () -> authService.deleteAccount(request, authentication));
+
+        verifyNoInteractions(accountDeletionService);
     }
 
     @Test
