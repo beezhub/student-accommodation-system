@@ -36,6 +36,9 @@ class ScheduledJobRunnerTest {
     private DocumentRetentionJob documentRetentionJob;
 
     @Mock
+    private InactiveAccountRetentionJob inactiveAccountRetentionJob;
+
+    @Mock
     private OfferReminderService offerReminderService;
     @Mock
     private CheckInReminderService checkInReminderService;
@@ -61,6 +64,7 @@ class ScheduledJobRunnerTest {
                 allocationBatchService,
                 orphanFileCleanupJob,
                 documentRetentionJob,
+                inactiveAccountRetentionJob,
                 offerReminderService,
                 checkInReminderService,
                 notificationRetryService,
@@ -93,6 +97,30 @@ class ScheduledJobRunnerTest {
         assertThatCode(() -> scheduledJobRunner.runDocumentRetention()).doesNotThrowAnyException();
 
         Counter failures = meterRegistry.find("sas.jobs.documentRetention.failures").counter();
+        assertThat(failures).isNotNull();
+        assertThat(failures.count()).isEqualTo(1.0);
+    }
+
+    // --- inactiveAccountRetention (#584) ---
+
+    @Test
+    void runInactiveAccountRetention_countsWhatTheJobProcessed() {
+        when(inactiveAccountRetentionJob.deleteInactiveAccounts()).thenReturn(3);
+
+        scheduledJobRunner.runInactiveAccountRetention();
+
+        Counter processed = meterRegistry.find("sas.jobs.inactiveAccountRetention.processed").counter();
+        assertThat(processed).isNotNull();
+        assertThat(processed.count()).isEqualTo(3.0);
+    }
+
+    @Test
+    void runInactiveAccountRetention_whenJobThrows_failureCounterIncremented_noExceptionPropagated() {
+        when(inactiveAccountRetentionJob.deleteInactiveAccounts()).thenThrow(new RuntimeException("db down"));
+
+        assertThatCode(() -> scheduledJobRunner.runInactiveAccountRetention()).doesNotThrowAnyException();
+
+        Counter failures = meterRegistry.find("sas.jobs.inactiveAccountRetention.failures").counter();
         assertThat(failures).isNotNull();
         assertThat(failures.count()).isEqualTo(1.0);
     }

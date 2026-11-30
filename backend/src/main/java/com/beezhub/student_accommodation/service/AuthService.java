@@ -3,24 +3,14 @@ package com.beezhub.student_accommodation.service;
 import com.beezhub.student_accommodation.exceptions.*;
 import com.beezhub.student_accommodation.mapper.AppUserMapper;
 import com.beezhub.student_accommodation.model.dto.*;
-import com.beezhub.student_accommodation.model.entity.Room;
-import com.beezhub.student_accommodation.model.entity.RoomAllocation;
 import com.beezhub.student_accommodation.model.entity.EmailVerificationToken;
 import com.beezhub.student_accommodation.model.entity.PasswordResetToken;
 import com.beezhub.student_accommodation.model.enums.UserRole;
 import com.beezhub.student_accommodation.repository.*;
-import com.beezhub.student_accommodation.service.allocation.RoomOccupancyManager;
 import com.beezhub.student_accommodation.util.SecureTokenHasher;
 import com.beezhub.student_accommodation.repository.AppUserRepository;
 import com.beezhub.student_accommodation.repository.EmailVerificationTokenRepository;
 import com.beezhub.student_accommodation.repository.PasswordResetTokenRepository;
-import com.beezhub.student_accommodation.repository.StudentRepository;
-import com.beezhub.student_accommodation.repository.ApplicationRepository;
-import com.beezhub.student_accommodation.repository.DocumentRepository;
-import com.beezhub.student_accommodation.repository.RoomAllocationRepository;
-import com.beezhub.student_accommodation.repository.WaitingListRepository;
-import com.beezhub.student_accommodation.repository.UserNotificationRepository;
-import com.beezhub.student_accommodation.repository.ActivityLogRepository;
 import com.beezhub.student_accommodation.security.jwt.JwtUtil;
 import com.beezhub.student_accommodation.security.user.AppUserDetails;
 import com.beezhub.student_accommodation.service.tenant.TenantContext;
@@ -42,9 +32,6 @@ import org.springframework.transaction.annotation.Transactional;
 import com.beezhub.student_accommodation.model.entity.AppUser;
 
 import java.time.LocalDateTime;
-import java.util.List;
-import java.util.Objects;
-import java.util.stream.Collectors;
 import java.util.UUID;
 
 @Service
@@ -62,18 +49,11 @@ public class AuthService {
     private final PasswordResetTokenRepository passwordResetTokenRepository;
     private final EmailVerificationTokenRepository emailVerificationTokenRepository;
     private final EmailService emailService;
-    private final StudentRepository studentRepository;
-    private final ApplicationRepository applicationRepository;
-    private final DocumentRepository documentRepository;
-    private final RoomAllocationRepository roomAllocationRepository;
-    private final RoomOccupancyManager roomOccupancyManager;
-    private final WaitingListRepository waitingListRepository;
-    private final UserNotificationRepository userNotificationRepository;
-    private final ActivityLogRepository activityLogRepository;
     private final TokenBlacklistService tokenBlacklistService;
     private final LoginAttemptService loginAttemptService;
     private final TenantService tenantService;
     private final UserAnonymizationService userAnonymizationService;
+    private final AccountDeletionService accountDeletionService;
     private final MeterRegistry meterRegistry;
 
     // No default: app.base-url is required, and this one disagreed with application.yml (:4200),
@@ -155,13 +135,13 @@ public class AuthService {
             var user = userRepository.findByEmail(userDetails.getUsername())
                     .orElseThrow(() -> new UserNotFoundException("User not found"));
 
-            // Login successful: reset counters
+            // Login successful: reset counters, and record the sign-in. An account with no sign-in
+            // for years is deleted by InactiveAccountRetentionJob (#584).
             loginAttemptService.loginSucceeded(user.getId());
-            if (user.getFailedLoginAttempts() > 0 || user.getAccountLockedUntil() != null) {
-                user.setFailedLoginAttempts(0);
-                user.setAccountLockedUntil(null);
-                userRepository.save(user);
-            }
+            user.setFailedLoginAttempts(0);
+            user.setAccountLockedUntil(null);
+            user.setLastLoginAt(LocalDateTime.now());
+            userRepository.save(user);
 
             String token = jwtUtil.generateToken(userDetails, Boolean.TRUE.equals(user.getMustChangePassword()));
             var userData = appUserMapper.toUserData(user);
@@ -316,64 +296,8 @@ public class AuthService {
             throw new BadCredentialsException("Password is incorrect");
         }
 
-        // Find student record if exists
-        var studentOpt = studentRepository.findByAppUser_Id(user.getId());
-
-        if (studentOpt.isPresent()) {
-            var student = studentOpt.get();
-            log.info("Deleting related data for student: {}", student.getId());
-
-            // Delete room allocations. The rooms they occupied have to be recomputed afterwards:
-            // this is a hard delete of OFFERED, ACCEPTED and ACTIVE rows, and without a sync the
-            // room keeps the departed student in its occupancy for ever. A capacity-one room lands
-            // on FULL, which the scoring strategies exclude, so it can never receive another
-            // allocation and nothing later triggers a recount (GH-136).
-            List<Room> affectedRooms = roomAllocationRepository.findByStudent_Id(student.getId()).stream()
-                    .map(RoomAllocation::getRoom)
-                    .filter(Objects::nonNull)
-                    .collect(Collectors.toMap(Room::getId, room -> room, (a, b) -> a))
-                    .values().stream().toList();
-
-            roomAllocationRepository.deleteByStudent(student);
-            roomAllocationRepository.flush();
-            affectedRooms.forEach(roomOccupancyManager::syncOccupancy);
-            log.info("Deleted room allocations");
-
-            // Delete waiting list entries
-            waitingListRepository.deleteByStudent(student);
-            log.info("Deleted waiting list entries");
-
-            // Delete applications
-            applicationRepository.deleteByStudent(student);
-            log.info("Deleted applications");
-
-            // Delete documents
-            documentRepository.deleteByStudent(student);
-            log.info("Deleted documents");
-
-            // Delete student record
-            studentRepository.delete(student);
-            log.info("Deleted student record");
-        }
-
-        // Delete user notifications
-        userNotificationRepository.deleteByUser(user);
-        log.info("Deleted user notifications");
-
-        // Delete activity logs
-        activityLogRepository.deleteByUser(user);
-        log.info("Deleted activity logs");
-
-        // Delete associated tokens
-        passwordResetTokenRepository.deleteByUser(user);
-        emailVerificationTokenRepository.deleteByUser(user);
-        log.info("Deleted tokens");
-
-        // Blacklist current token
+        accountDeletionService.delete(user);
         blacklistCurrentToken(authentication);
-
-        // Finally, delete user
-        userRepository.delete(user);
 
         log.info("Account deleted successfully for user: {}", authentication.getName());
     }
