@@ -10,6 +10,7 @@ import com.beezhub.student_accommodation.model.entity.PasswordResetToken;
 import com.beezhub.student_accommodation.model.enums.UserRole;
 import com.beezhub.student_accommodation.repository.*;
 import com.beezhub.student_accommodation.service.allocation.RoomOccupancyManager;
+import com.beezhub.student_accommodation.util.PrivacyPolicy;
 import com.beezhub.student_accommodation.util.SecureTokenHasher;
 import com.beezhub.student_accommodation.repository.AppUserRepository;
 import com.beezhub.student_accommodation.repository.EmailVerificationTokenRepository;
@@ -100,6 +101,9 @@ public class AuthService {
         // tenant filter is bypassed for this user — student data access is enforced by
         // student_id / user_id ownership instead.
         user.setTenantId(TenantContext.PLATFORM_TENANT_ID);
+        // SignupRequest refuses a request without the tick, so reaching here means it was given (#559).
+        user.setPrivacyPolicyAcceptedAt(LocalDateTime.now());
+        user.setPrivacyPolicyVersion(PrivacyPolicy.VERSION);
         var save = userRepository.save(user);
 
         try {

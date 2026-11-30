@@ -26,6 +26,7 @@ import org.springframework.security.authentication.InternalAuthenticationService
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
@@ -85,6 +86,7 @@ class AuthControllerTest {
         signupRequest.setFirstName("New");
         signupRequest.setLastName("User");
         signupRequest.setPassword("Str0ng!Passw0rd");
+        signupRequest.setAcceptedPrivacyPolicy(true);
 
         // Message response
         messageResponse = new MessageResponse("Success");
@@ -224,6 +226,21 @@ class AuthControllerTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(objectMapper.writeValueAsString(invalidRequest)))
                 .andExpect(status().isBadRequest());
+    }
+
+    /** #559: an account cannot be created without the privacy policy tick. */
+    @Test
+    @DisplayName("POST /api/auth/signup - Should return 400 when the privacy policy is not accepted")
+    void signup_withoutPrivacyPolicyConsent_returnsBadRequest() throws Exception {
+        signupRequest.setAcceptedPrivacyPolicy(false);
+
+        mockMvc.perform(post("/api/auth/signup")
+                .with(csrf())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(signupRequest)))
+                .andExpect(status().isBadRequest());
+
+        verify(authService, never()).signup(any(SignupRequest.class));
     }
 
     @Test

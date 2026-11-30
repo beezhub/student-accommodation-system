@@ -76,6 +76,7 @@ for (let i = 1; i <= STUDENT_COUNT; i++) {
       lastName: `Student${i}`,
       email,
       password,
+      acceptedPrivacyPolicy: true,
     });
     token = res.token;
   } catch (err) {
