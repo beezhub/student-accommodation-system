@@ -41,6 +41,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
 import com.beezhub.student_accommodation.exceptions.AccountLockedException;
+import com.beezhub.student_accommodation.util.PrivacyPolicy;
 import java.time.LocalDateTime;
 
 @ExtendWith(MockitoExtension.class)
@@ -433,6 +434,23 @@ class AuthServiceTest {
         assertEquals(TenantContext.PLATFORM_TENANT_ID, appUser.getTenantId());
         verifyNoInteractions(tenantService);
         verify(userRepository).save(appUser);
+    }
+
+    /** #559: the account records when the privacy policy was accepted, and which version. */
+    @Test
+    void signup_recordsPrivacyPolicyConsent() {
+        when(userRepository.findByEmail(signupRequest.getEmail())).thenReturn(Optional.empty());
+        when(passwordEncoder.encode(signupRequest.getPassword())).thenReturn("encodedPassword");
+        when(appUserMapper.toEntity(eq(signupRequest), anyString())).thenReturn(appUser);
+        when(userRepository.save(appUser)).thenReturn(appUser);
+        when(jwtUtil.generateToken(any(AppUserDetails.class))).thenReturn("jwt-token");
+        LocalDateTime before = LocalDateTime.now();
+
+        authService.signup(signupRequest);
+
+        assertEquals(PrivacyPolicy.VERSION, appUser.getPrivacyPolicyVersion());
+        assertNotNull(appUser.getPrivacyPolicyAcceptedAt());
+        assertFalse(appUser.getPrivacyPolicyAcceptedAt().isBefore(before));
     }
 
     @Test

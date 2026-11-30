@@ -26,6 +26,8 @@ public interface AppUserMapper {
     @Mapping(target = "lastLoginAt", ignore = true)
     @Mapping(target = "accountLockedUntil", ignore = true)
     @Mapping(target = "failedLoginAttempts", ignore = true)
+    @Mapping(target = "privacyPolicyAcceptedAt", ignore = true)
+    @Mapping(target = "privacyPolicyVersion", ignore = true)
     AppUser toEntity(SignupRequest signupRequest, String password);
 
     // Admin-created users: every role except STUDENT (UserManagementService.validateAdminCreatableRole).
@@ -43,6 +45,8 @@ public interface AppUserMapper {
     @Mapping(target = "lastLoginAt", ignore = true)
     @Mapping(target = "accountLockedUntil", ignore = true)
     @Mapping(target = "failedLoginAttempts", ignore = true)
+    @Mapping(target = "privacyPolicyAcceptedAt", ignore = true)
+    @Mapping(target = "privacyPolicyVersion", ignore = true)
     AppUser toEntityFromAdminRequest(CreateUserRequest request, String password);
 
     @Mapping(target = "accountLockedUntil", source = "accountLockedUntil")

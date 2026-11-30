@@ -1,0 +1,178 @@
+<div class="privacy-page">
+  <header class="privacy-header">
+    <div class="header-inner">
+      <a routerLink="/home" class="brand">
+        <mat-icon aria-hidden="true">home_work</mat-icon>
+        <span>BeeZhub</span>
+      </a>
+      <a [routerLink]="back.link" class="back-link">
+        <mat-icon aria-hidden="true">arrow_back</mat-icon>
+        <span>{{ back.label }}</span>
+      </a>
+    </div>
+  </header>
+
+  <main class="privacy-content">
+    <h1>Terms of Service</h1>
+    <p class="updated">Last updated: 30 November 2026</p>
+
+    <p>
+      These terms apply when you use BeeZhub, which is run by Beezhub (Pty) Ltd, registration number
+      2021/122142/07 ("we", "us"). By creating an account you agree to them. Please read them with
+      our <a routerLink="/privacy">Privacy Policy</a>, which explains how we handle your personal
+      information.
+    </p>
+
+    <section aria-labelledby="service">
+      <h2 id="service">What BeeZhub does</h2>
+      <p>
+        BeeZhub lets students apply for accommodation with the accommodation providers that use it,
+        and lets those providers review applications, make offers and manage their residences.
+      </p>
+      <ul>
+        <li>
+          Each provider decides who it accepts, which room it offers, its rent, deposit and rules.
+          Your lease or residence agreement is between you and the provider. We are not a party to
+          it and we are not your landlord.
+        </li>
+        <li>
+          Applying does not guarantee you a room. Rooms depend on what each provider has available
+          and how it assesses applications, which may include automatic room matching described in
+          our Privacy Policy.
+        </li>
+        <li>
+          Rent, deposits and any other charges for accommodation are set and collected by the
+          provider under your agreement with them.
+        </li>
+      </ul>
+    </section>
+
+    <section aria-labelledby="account">
+      <h2 id="account">Your account</h2>
+      <ul>
+        <li>Give your real name and an email address you use, and keep your details up to date.</li>
+        <li>Keep one account for yourself. Do not share it or use someone else's.</li>
+        <li>
+          Keep your password to yourself. Tell us straight away if you think someone else has used
+          your account.
+        </li>
+        <li>You need to confirm your email address before you can apply.</li>
+      </ul>
+    </section>
+
+    <section aria-labelledby="applications">
+      <h2 id="applications">Applications and documents</h2>
+      <ul>
+        <li>
+          Everything you put in an application, and every document you upload, must be true,
+          complete and your own. The providers you apply to rely on it.
+        </li>
+        <li>
+          A provider may reject an application, or withdraw an offer, if information or a document
+          turns out to be false. We may suspend or close an account that submits false documents.
+        </li>
+        <li>
+          When you apply to a provider, it can see your application, your profile and the documents
+          that support it.
+        </li>
+      </ul>
+    </section>
+
+    <section aria-labelledby="offers">
+      <h2 id="offers">Offers and moving in</h2>
+      <ul>
+        <li>
+          An offer of a room has a deadline. If you do not accept it in time, it expires and the
+          room may go to someone else.
+        </li>
+        <li>
+          When you accept an offer, your other applications for the same period are withdrawn, so
+          you hold one room at a time.
+        </li>
+        <li>
+          A provider may ask you to confirm before you move in, and may give a check-in deadline.
+          Missing one can mean losing the room.
+        </li>
+      </ul>
+    </section>
+
+    <section aria-labelledby="use">
+      <h2 id="use">Using BeeZhub fairly</h2>
+      <p>You must not:</p>
+      <ul>
+        <li>try to see or change anyone else's account, applications or documents;</li>
+        <li>upload anything unlawful, harmful or that carries malware;</li>
+        <li>copy data from BeeZhub in bulk, or use automated tools to do so;</li>
+        <li>interfere with BeeZhub, its security or other people's use of it.</li>
+      </ul>
+    </section>
+
+    <section aria-labelledby="availability">
+      <h2 id="availability">Availability and changes to BeeZhub</h2>
+      <p>
+        We work to keep BeeZhub running and secure, but it may sometimes be unavailable, for example
+        during maintenance. We may change, add or remove features.
+      </p>
+    </section>
+
+    <section aria-labelledby="liability">
+      <h2 id="liability">Our responsibility to you</h2>
+      <p>
+        We are responsible for running BeeZhub with reasonable care and skill. We are not
+        responsible for a provider's accommodation, its decisions, or what it does under your
+        agreement with it. Nothing in these terms takes away rights you have under the Consumer
+        Protection Act, 2008 or any other law that cannot be excluded.
+      </p>
+    </section>
+
+    <section aria-labelledby="ending">
+      <h2 id="ending">Ending your account</h2>
+      <ul>
+        <li>You can delete your account at any time with Delete Account in My Profile.</li>
+        <li>
+          We may suspend or close an account that breaks these terms. Where it is fair to, we will
+          tell you why first and give you a chance to respond.
+        </li>
+        <li>
+          An account nobody has signed in to for 5 years is deleted, as our Privacy Policy explains.
+        </li>
+      </ul>
+    </section>
+
+    <section aria-labelledby="changes">
+      <h2 id="changes">Changes to these terms</h2>
+      <p>
+        We may update these terms. The date at the top shows when they last changed. If a change
+        matters to how you use BeeZhub, we will tell you by email or in the app before it applies.
+      </p>
+    </section>
+
+    <section aria-labelledby="law">
+      <h2 id="law">The law that applies</h2>
+      <p>These terms are governed by the law of the Republic of South Africa.</p>
+    </section>
+
+    <section aria-labelledby="contact">
+      <h2 id="contact">Contact us</h2>
+      @if (contact() === undefined) {
+        <p class="contact-status">Loading contact details...</p>
+      } @else if (contact(); as info) {
+        <p>For any question about these terms, contact us at:</p>
+        <ul class="contact-list">
+          <li>
+            Email: <a class="contact-value" [href]="'mailto:' + info.email">{{ info.email }}</a>
+          </li>
+          @if (info.phone) {
+            <li>
+              Phone: <a class="contact-value" [href]="telHref(info.phone)">{{ info.phone }}</a>
+            </li>
+          }
+        </ul>
+      } @else {
+        <p class="contact-status unavailable" role="alert">
+          Our contact details could not be loaded. Please refresh the page or try again later.
+        </p>
+      }
+    </section>
+  </main>
+</div>

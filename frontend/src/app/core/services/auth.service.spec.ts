@@ -111,6 +111,7 @@ describe('AuthService', () => {
         lastName: 'Doe',
         email: 'john@example.com',
         password: 'Password1!',
+        acceptedPrivacyPolicy: true,
       };
       let result: User | undefined;
 
