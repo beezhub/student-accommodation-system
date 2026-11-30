@@ -16,6 +16,12 @@ import {
 } from '../../../core/services/building.service';
 import { InstitutionService } from '../../../core/services/institution.service';
 import { Institution } from '../../../core/models/institution.model';
+import {
+  getPriceDisplay,
+  getAvailabilityText,
+  getAvailabilityClass,
+  getCapacityTypes,
+} from './building-display.util';
 import { Subject, debounceTime, distinctUntilChanged, takeUntil } from 'rxjs';
 
 import { MatButtonModule } from '@angular/material/button';
@@ -257,52 +263,8 @@ export class BuildingBrowseComponent implements OnInit, OnDestroy {
 
   // ── Display Helpers ───────────────────────────────────────
 
-  getPriceDisplay(building: BuildingResponse): string {
-    if (building.minMonthlyRate == null) return 'Price on request';
-    const min = building.minMonthlyRate;
-    const max = building.maxMonthlyRate;
-    if (max == null || min === max) {
-      return `From R${this.formatNumber(min)}/month`;
-    }
-    return `R${this.formatNumber(min)} – R${this.formatNumber(max)}/month`;
-  }
-
-  getAvailabilityText(building: BuildingResponse): string {
-    const count = building.availableRoomCount ?? 0;
-    if (count === 0) return 'No rooms available';
-    return `${count} room${count !== 1 ? 's' : ''} available`;
-  }
-
-  getAvailabilityClass(building: BuildingResponse): string {
-    const count = building.availableRoomCount ?? 0;
-    if (count === 0) return 'availability-none';
-    if (count <= 2) return 'availability-limited';
-    return 'availability-good';
-  }
-
-  getCapacityTypes(building: BuildingResponse): string[] {
-    if (!building.rooms || building.rooms.length === 0) return [];
-    const capacities = [...new Set(building.rooms.map((r) => r.capacity))].sort((a, b) => a - b);
-    return capacities.map((c) => this.capacityLabel(c));
-  }
-
-  private capacityLabel(capacity: number): string {
-    switch (capacity) {
-      case 1:
-        return 'Single';
-      case 2:
-        return 'Double';
-      case 3:
-        return 'Triple';
-      default:
-        return `Shared (${capacity}-person)`;
-    }
-  }
-
-  private formatNumber(value: number): string {
-    return value.toLocaleString('en-ZA', {
-      minimumFractionDigits: 0,
-      maximumFractionDigits: 0,
-    });
-  }
+  readonly getPriceDisplay = getPriceDisplay;
+  readonly getAvailabilityText = getAvailabilityText;
+  readonly getAvailabilityClass = getAvailabilityClass;
+  readonly getCapacityTypes = getCapacityTypes;
 }
