@@ -1,0 +1,15 @@
+@use '../../../../../../styles/variables' as vars;
+
+.profile-prompt {
+  border: 1px solid vars.$warning;
+  border-radius: vars.$radius-md;
+  padding: vars.$space-4;
+}
+
+.profile-prompt-title {
+  display: flex;
+  align-items: center;
+  gap: vars.$space-2;
+  margin: 0 0 vars.$space-3;
+  font-size: 1.1rem;
+}
