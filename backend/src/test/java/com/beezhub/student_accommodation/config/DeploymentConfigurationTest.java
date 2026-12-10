@@ -800,6 +800,23 @@ class DeploymentConfigurationTest {
                 .contains("=~ ^[0-9a-f]{64}$");
     }
 
+    /**
+     * Old releases filled the PROD disk (GH-588). They go only once the new release is ready, so a
+     * failed deploy keeps the previous images, and a failed cleanup does not fail the deploy.
+     */
+    @Test
+    void prodDeploy_removesOldImagesOnlyAfterReadiness() throws IOException {
+        String start = readLf("tools/prod/start.sh");
+        String cleanup = "bash tools/deploy/remove-old-images.sh \"$REGISTRY\" || echo";
+
+        assertThat(start.indexOf(cleanup)).isGreaterThan(start.indexOf("READINESS NEVER CAME UP"));
+        assertThat(readLf("tools/deploy/remove-old-images.sh"))
+                .contains("for repository in student-accommodation-backend student-accommodation-frontend;")
+                .contains("docker ps -aq")
+                .as("without force, Docker also refuses to remove an image a container uses")
+                .doesNotContain("rmi -f", "rmi --force");
+    }
+
     /** A step that runs Compose with other files would act on a different stack. */
     @Test
     void nonprodDeploy_usesTheFiveFilesInEveryStep() throws IOException {
