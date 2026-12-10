@@ -131,7 +131,11 @@ public class SecurityConfig {
                                                 "frame-src 'none'; " +
                                                 "object-src 'none'")))
                 .authorizeHttpRequests(auth -> auth
-                        .dispatcherTypeMatchers(jakarta.servlet.DispatcherType.ERROR).permitAll()
+                        // ASYNC is the second pass Tomcat makes when a notification stream ends. The JWT
+                        // filter does not run again, so it has no login. Clients cannot start one: it only
+                        // follows a request that already passed the rules below (GH-587).
+                        .dispatcherTypeMatchers(jakarta.servlet.DispatcherType.ASYNC,
+                                jakarta.servlet.DispatcherType.ERROR).permitAll()
                         .requestMatchers(
                                 "/api/auth/login",
                                 "/api/auth/signup",
