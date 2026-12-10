@@ -63,3 +63,9 @@ if [ "$ready" != yes ]; then
   docker logs --tail=200 student-accommodation-back-end
   exit 1
 fi
+
+# Every deploy pulls a new pair of images, and the old ones filled the disk (GH-588). Only our two
+# repositories: `docker image prune -a` would also remove the curl image the readiness check runs.
+# A rollback pulls from ECR again. Never fails the deploy, which is already up.
+bash tools/deploy/remove-old-images.sh "$REGISTRY" || echo "old images: cleanup failed, the release is fine"
+df -h / | awk 'NR==2{print "disk used "$5", "$4" free"}'
