@@ -21,7 +21,7 @@ public class CreateUserRequest {
     private String password;
 
     @NotBlank(message = "Role is required")
-    private String userRole; // Will be validated to only allow PLATFORM_ADMIN or BUILDING_STAFF
+    private String userRole; // PLATFORM_ADMIN, PLATFORM_STAFF or TENANT_ADMIN (UserManagementService)
 
     private Long tenantId; // Optional tenant assignment
 }
