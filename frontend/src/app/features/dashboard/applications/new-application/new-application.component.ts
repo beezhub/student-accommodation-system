@@ -21,6 +21,7 @@ import { Institution } from '../../../../core/models/institution.model';
 import { StudentResponse } from '../../../../core/models/student.model';
 import { contentOf } from '../../../../core/models/page-response.model';
 import { describeSubmitted } from '../../../../core/utils/apply-wording';
+import { missingProfileDetails } from '../../../../core/utils/missing-profile-details';
 
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
@@ -30,6 +31,7 @@ import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatCheckboxModule } from '@angular/material/checkbox';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { ErrorDisplayComponent } from '../../../../shared/error-display/error-display.component';
+import { ProfilePromptComponent } from './profile-prompt/profile-prompt.component';
 import { BuildingGalleryComponent } from '../building-gallery/building-gallery.component';
 import { CompanyCheckPanelComponent } from './company-check-panel/company-check-panel.component';
 import { InstitutionPromptComponent } from './institution-prompt/institution-prompt.component';
@@ -61,6 +63,7 @@ import { CompanyChecksStore } from './company-checks.store';
     BuildingGalleryComponent,
     CompanyCheckPanelComponent,
     InstitutionPromptComponent,
+    ProfilePromptComponent,
   ],
 })
 export class NewApplicationComponent implements OnInit {
@@ -83,6 +86,7 @@ export class NewApplicationComponent implements OnInit {
   });
   isSubmitting = false;
   profile: StudentResponse | null = null;
+  missingDetails: string[] = [];
   studentId: number | null = null;
   studentInstitutionId: number | null = null;
   institutionName = '';
@@ -125,6 +129,7 @@ export class NewApplicationComponent implements OnInit {
       next: (profile) => {
         this.isRetrying = false;
         this.profile = profile;
+        this.missingDetails = missingProfileDetails(profile);
         this.studentId = profile.id;
         this.studentInstitutionId = profile.institutionId || null;
         if (this.studentInstitutionId) {

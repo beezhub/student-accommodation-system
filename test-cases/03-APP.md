@@ -224,6 +224,33 @@
 
 ---
 
+### TC-APP-064: Incomplete profile is shown before the form
+
+| Field | Value |
+|-------|-------|
+| **ID** | TC-APP-064 |
+| **Module** | Application Management |
+| **Priority** | High |
+| **Preconditions** | Student A is logged in; the profile has no emergency contact name or phone |
+| **Test Data** | Emergency contact: "Thandi Mokoena", "0821234567" |
+
+| Step | Action | Expected Result |
+|------|--------|-----------------|
+| 1 | Navigate to `/applications/new` | "Complete your profile to apply" lists the two emergency contact details; the form is not shown |
+| 2 | Click "Complete profile" | Profile page opens ready to edit |
+| 3 | Enter the emergency contact name and phone, then click "Save Changes" | Profile is saved and the student is back on `/applications/new` with the form shown |
+| 4 | Fill in the form and submit | Application is submitted successfully |
+
+| Field | Value |
+|-------|-------|
+| **Postconditions** | Application exists; the profile holds the emergency contact |
+| **Pass/Fail** | ☐ |
+| **Tester** | _________________ |
+| **Date** | _________________ |
+| **Notes** | #592 |
+
+---
+
 ## B. STUDENT — VIEW APPLICATIONS
 
 ---
@@ -1809,7 +1836,7 @@
 
 | Section | Test Cases | IDs |
 |---------|-----------|-----|
-| A. Student — Submit Application | 7 | TC-APP-001 to TC-APP-007 |
+| A. Student — Submit Application | 8 | TC-APP-001 to TC-APP-007, TC-APP-064 |
 | B. Student — View Applications | 4 | TC-APP-008 to TC-APP-011 |
 | C. Student — Cancel Application | 5 | TC-APP-012 to TC-APP-016 |
 | D. Admin — View & Search Applications | 10 | TC-APP-017 to TC-APP-026 |
@@ -1818,4 +1845,4 @@
 | G. Admin — Move to Allocation Prerequisites | 3 | TC-APP-055 to TC-APP-057 |
 | H. Admin — Other Actions | 3 | TC-APP-058 to TC-APP-060 |
 | I. Role-Based Access | 3 | TC-APP-061 to TC-APP-063 |
-| **Total** | **63** | **TC-APP-001 to TC-APP-063** |
+| **Total** | **64** | **TC-APP-001 to TC-APP-064** |

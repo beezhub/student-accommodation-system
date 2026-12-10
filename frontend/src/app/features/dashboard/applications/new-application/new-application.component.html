@@ -59,6 +59,9 @@
           </div>
         }
 
+        @if (missingDetails.length > 0) {
+        <app-profile-prompt [missing]="missingDetails"></app-profile-prompt>
+        } @else {
         <form [formGroup]="applicationForm" (ngSubmit)="onSubmit()">
 
           <!-- ── Academic Information ── -->
@@ -176,6 +179,7 @@
           </div>
 
         </form>
+        }
       </mat-card-content>
     </mat-card>
 
