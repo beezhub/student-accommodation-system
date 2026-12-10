@@ -1,7 +1,7 @@
 import { Injectable, inject, NgZone } from '@angular/core';
 import { HttpClient, HttpHeaders } from '@angular/common/http';
 import { BehaviorSubject, Observable, interval, Subscription, of } from 'rxjs';
-import { tap, switchMap, startWith, catchError } from 'rxjs/operators';
+import { tap, switchMap, startWith, catchError, takeWhile } from 'rxjs/operators';
 import { environment } from '../../../environments/environment';
 import { Notification, NotificationResponse } from '../models/notification.model';
 import { TokenStorageService } from './token-storage.service';
@@ -104,16 +104,27 @@ export class NotificationService {
    * Fallback: Start polling for notifications every 30 seconds
    */
   private startPolling(): void {
-    if (this.pollingSubscription) {
+    if (this.pollingSubscription && !this.pollingSubscription.closed) {
       return;
     }
 
-    this.pollingSubscription = interval(30000) // Poll every 30 seconds
-      .pipe(
-        startWith(0), // Start immediately
-        switchMap(() => this.fetchNotifications())
-      )
-      .subscribe();
+    // Stored before the first poll runs. That poll runs inside subscribe(), and with an expired
+    // token it makes tokenExpiryInterceptor sign the user out. When the subscription was stored
+    // only after subscribe() returned, stopNotifications() found nothing to stop and the tab kept
+    // polling without a token (#593). Adding to a closed Subscription unsubscribes at once.
+    const polling = new Subscription();
+    this.pollingSubscription = polling;
+    polling.add(
+      interval(30000) // Poll every 30 seconds
+        .pipe(
+          startWith(0), // Start immediately
+          // Ends polling once the token is gone, however the session ended: a 401, another tab
+          // signing out, or storage cleared by hand (#593).
+          takeWhile(() => this.tokenStorage.getToken() !== null),
+          switchMap(() => this.fetchNotifications())
+        )
+        .subscribe({ complete: () => polling.unsubscribe() })
+    );
   }
 
   /**
