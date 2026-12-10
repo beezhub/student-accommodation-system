@@ -15,7 +15,8 @@ import { AuthService } from '../../../core/services/auth.service';
 import { ApplicationService } from '../../../core/services/application.service';
 import { StudentService } from '../../../core/services/student.service';
 import { InstitutionService } from '../../../core/services/institution.service';
-import { BuildingService, BuildingResponse } from '../../../core/services/building.service';
+import { BuildingResponse } from '../../../core/services/building.service';
+import { ApplyOptionsService } from '../../../core/services/apply-options.service';
 import { DocumentService } from '../../../core/services/document.service';
 import { DocumentTypeService } from '../../../core/services/document-type.service';
 import { ErrorHandlingService, ParsedError } from '../../../core/services/error-handling.service';
@@ -37,10 +38,16 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatCheckboxModule } from '@angular/material/checkbox';
 import { ErrorDisplayComponent } from '../../../shared/error-display/error-display.component';
 import { BuildingGalleryComponent } from '../../dashboard/applications/building-gallery/building-gallery.component';
+import { CompanyCheckPanelComponent } from '../../dashboard/applications/new-application/company-check-panel/company-check-panel.component';
+import { CompanyCheck } from '../../dashboard/applications/new-application/company-checks';
+import { CompanyChecksStore } from '../../dashboard/applications/new-application/company-checks.store';
 import { User } from '../../../core/models/user.model';
 import { contentOf } from '../../../core/models/page-response.model';
 import { StudentResponse } from '../../../core/models/student.model';
 import { GENDER_OPTIONS, normalizeGender } from '../../../core/utils/gender';
+
+const MISSING_INSTITUTION =
+  'Your profile is missing institution details. Please complete profile setup first.';
 
 @Component({
   selector: 'app-application-submission',
@@ -63,7 +70,9 @@ import { GENDER_OPTIONS, normalizeGender } from '../../../core/utils/gender';
     MatCheckboxModule,
     ErrorDisplayComponent,
     BuildingGalleryComponent,
+    CompanyCheckPanelComponent,
   ],
+  providers: [CompanyChecksStore],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class ApplicationSubmissionComponent implements OnInit {
@@ -73,7 +82,8 @@ export class ApplicationSubmissionComponent implements OnInit {
   private readonly applicationService = inject(ApplicationService);
   private readonly studentService = inject(StudentService);
   private readonly institutionService = inject(InstitutionService);
-  private readonly buildingService = inject(BuildingService);
+  private readonly applyOptions = inject(ApplyOptionsService);
+  private readonly companyChecks = inject(CompanyChecksStore);
   private readonly documentService = inject(DocumentService);
   private readonly documentTypeService = inject(DocumentTypeService);
   private readonly errorService = inject(ErrorHandlingService);
@@ -89,6 +99,8 @@ export class ApplicationSubmissionComponent implements OnInit {
   studentId: number | null = null;
   studentInstitutionId: number | null = null;
   institutionName = '';
+  /** Every building the student can apply to; {@link buildings} is what the search shows. */
+  allBuildings: BuildingResponse[] = [];
   buildings: BuildingResponse[] = [];
   submitError: ParsedError | null = null;
   loadError: ParsedError | null = null;
@@ -110,6 +122,23 @@ export class ApplicationSubmissionComponent implements OnInit {
 
   get hasAllRequiredDocs(): boolean {
     return this.missingRequiredDocs.length === 0;
+  }
+
+  get checks(): CompanyCheck[] {
+    return this.companyChecks.checks();
+  }
+
+  get selectedIds(): number[] {
+    return this.applicationForm.get('preferredBuildingIds')?.value ?? [];
+  }
+
+  get canSubmit(): boolean {
+    return (
+      this.applicationForm.valid &&
+      this.hasAllRequiredDocs &&
+      !this.isSubmitting &&
+      this.companyChecks.allReady
+    );
   }
 
   /** Student profile data — used for pre-populating deferred fields */
@@ -190,40 +219,19 @@ export class ApplicationSubmissionComponent implements OnInit {
     });
   }
 
-  private readonly BUILDINGS_PAGE_SIZE = 5;
-
   loadBuildings(): void {
-    if (this.studentInstitutionId) {
-      this.buildingService.getBuildingsByInstitution(this.studentInstitutionId).subscribe({
-        next: (buildings) => {
-          if (buildings && buildings.length > 0) {
-            this.buildings = buildings.slice(0, this.BUILDINGS_PAGE_SIZE);
-            this.cdr.markForCheck();
-          } else {
-            this.loadAllBuildings();
-          }
-        },
-        error: (error) => {
-          console.error('Failed to load buildings for institution', error);
-          this.errorService.showWarning(
-            'Could not filter buildings by your institution. Showing all buildings instead.'
-          );
-          this.loadAllBuildings();
-        },
-      });
-    } else {
-      this.loadAllBuildings();
-    }
-  }
-
-  private loadAllBuildings(): void {
-    this.buildingService.getAllBuildings(0, this.BUILDINGS_PAGE_SIZE).subscribe({
-      next: (response) => {
-        this.buildings = response?.content ?? [];
+    this.applyOptions.getBuildings(this.studentInstitutionId).subscribe({
+      next: (buildings) => {
+        this.allBuildings = buildings;
+        this.buildings = buildings;
+        // Picks kept from before a refresh (#550): check them, and drop any no longer on offer.
+        const kept = this.selectedIds.filter((id) => buildings.some((b) => b.id === id));
+        if (this.selectedIds.length > 0) {
+          this.onBuildingSelectionChanged(kept);
+        }
         this.cdr.markForCheck();
       },
-      error: (error) => {
-        console.error('Failed to load buildings', error);
+      error: () => {
         this.errorService.showWarning(
           'Could not load available buildings. Please refresh the page.'
         );
@@ -231,21 +239,15 @@ export class ApplicationSubmissionComponent implements OnInit {
     });
   }
 
+  /** Searches the buildings the student can apply to, not every building. */
   onBuildingSearch(query: string): void {
-    if (!query) {
-      this.loadBuildings();
-      return;
-    }
-    this.buildingService.searchBuildings({ name: query, size: 10 }).subscribe({
-      next: (response) => {
-        this.buildings = response?.content ?? [];
-        this.cdr.markForCheck();
-      },
-      error: (error) => {
-        console.error('Building search failed', error);
-        this.errorService.showWarning('Building search failed. Please try again.');
-      },
-    });
+    const q = query.trim().toLowerCase();
+    this.buildings = !q
+      ? this.allBuildings
+      : this.allBuildings.filter((b) =>
+          [b.name, b.address, b.companyName].some((field) => field?.toLowerCase().includes(q))
+        );
+    this.cdr.markForCheck();
   }
 
   loadStudentProfile(): void {
@@ -284,8 +286,8 @@ export class ApplicationSubmissionComponent implements OnInit {
         }
         this.keepAnswers();
 
-        // Get institution name and load buildings after we know the institution
         if (profile.institutionId) {
+          this.loadBuildings();
           this.institutionService.getInstitutions().subscribe({
             next: (response) => {
               const institutions = contentOf(response);
@@ -297,20 +299,16 @@ export class ApplicationSubmissionComponent implements OnInit {
                 this.institutionName = institution.name;
                 this.cdr.markForCheck();
               }
-              // Load buildings after we know the institution
-              this.loadBuildings();
             },
             error: (error) => {
               console.error('Error fetching institution:', error);
-              this.errorService.showWarning(
-                'Could not load your institution details. Building suggestions may be less relevant.'
-              );
-              this.loadBuildings();
+              this.errorService.showWarning('Could not load your institution details.');
             },
           });
         } else {
-          this.loadBuildings();
+          this.errorService.showWarning(MISSING_INSTITUTION);
         }
+        this.cdr.markForCheck();
       },
       error: (error) => {
         this.isRetrying = false;
@@ -420,8 +418,13 @@ export class ApplicationSubmissionComponent implements OnInit {
     const institutionId = this.studentProfile?.institutionId;
     const yearOfStudyId = this.studentProfile?.yearOfStudyId;
     if (!user || institutionId == null || yearOfStudyId == null) {
+      this.errorService.showWarning(MISSING_INSTITUTION);
+      return;
+    }
+
+    if (!this.companyChecks.allReady) {
       this.errorService.showWarning(
-        'Your profile is missing institution details. Please complete profile setup first.'
+        'Please pick a building and resolve the notes on each company.'
       );
       return;
     }
@@ -442,7 +445,8 @@ export class ApplicationSubmissionComponent implements OnInit {
         gender: formValue.gender,
         courseName: formValue.courseName,
         requiresAccessibility: formValue.requiresAccessibility || false,
-        preferredBuildingIds: formValue.preferredBuildingIds ?? [],
+        preferredBuildingIds: this.selectedIds,
+        intakeIds: this.companyChecks.intakeIds,
         specialRequirements: formValue.specialRequirements || null,
       })
       .subscribe({
@@ -460,6 +464,8 @@ export class ApplicationSubmissionComponent implements OnInit {
           if (this.submitError.type !== 'validation') {
             this.errorService.showErrorSnackbar(this.submitError);
           }
+          // A window may have closed meanwhile, so show what each company can take now.
+          this.companyChecks.reload();
           this.cdr.markForCheck();
         },
       });
@@ -467,11 +473,12 @@ export class ApplicationSubmissionComponent implements OnInit {
 
   onBuildingSelectionChanged(buildingIds: number[]): void {
     this.applicationForm.patchValue({ preferredBuildingIds: buildingIds });
+    this.companyChecks.select(buildingIds, this.allBuildings, this.studentInstitutionId);
 
     // Derive the target tenant from the first selected building and reload
     // document readiness with that tenant's effective required types.
     if (buildingIds.length > 0) {
-      const firstBuilding = this.buildings.find((b) => b.id === buildingIds[0]);
+      const firstBuilding = this.allBuildings.find((b) => b.id === buildingIds[0]);
       const tenantId = firstBuilding?.tenantId ?? null;
       if (tenantId !== this.selectedTenantId) {
         this.selectedTenantId = tenantId;
@@ -481,6 +488,17 @@ export class ApplicationSubmissionComponent implements OnInit {
       this.selectedTenantId = null;
       this.loadDocumentReadiness();
     }
+  }
+
+  onIntakeChosen(companyId: number, intakeId: number): void {
+    this.companyChecks.chooseIntake(companyId, intakeId);
+  }
+
+  /** Removes every building of the company from the picks. */
+  removeCompany(check: CompanyCheck): void {
+    this.onBuildingSelectionChanged(
+      this.selectedIds.filter((id) => !check.buildingIds.includes(id))
+    );
   }
 
   dismissError(): void {

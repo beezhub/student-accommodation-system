@@ -8,7 +8,7 @@ import { ApplicationSubmissionComponent } from './application-submission.compone
 import { ApplicationWizardService } from '../../../core/services/application-wizard.service';
 import { ApplicationService } from '../../../core/services/application.service';
 import { AuthService } from '../../../core/services/auth.service';
-import { BuildingService } from '../../../core/services/building.service';
+import { ApplyOptionsService } from '../../../core/services/apply-options.service';
 import { DocumentService } from '../../../core/services/document.service';
 import { DocumentTypeService } from '../../../core/services/document-type.service';
 import { ErrorHandlingService } from '../../../core/services/error-handling.service';
@@ -26,7 +26,7 @@ describe('ApplicationSubmissionComponent', () => {
     refreshCurrentUser: jasmine.Spy;
   };
   let applicationService: jasmine.SpyObj<ApplicationService>;
-  let buildingService: jasmine.SpyObj<BuildingService>;
+  let applyOptions: jasmine.SpyObj<ApplyOptionsService>;
   let documentService: jasmine.SpyObj<DocumentService>;
   let documentTypeService: jasmine.SpyObj<DocumentTypeService>;
   let institutionService: jasmine.SpyObj<InstitutionService>;
@@ -45,11 +45,7 @@ describe('ApplicationSubmissionComponent', () => {
       refreshCurrentUser: jasmine.createSpy('refreshCurrentUser'),
     };
     applicationService = jasmine.createSpyObj('ApplicationService', ['hasActiveApplication']);
-    buildingService = jasmine.createSpyObj('BuildingService', [
-      'getBuildingsByInstitution',
-      'getAllBuildings',
-      'searchBuildings',
-    ]);
+    applyOptions = jasmine.createSpyObj('ApplyOptionsService', ['getBuildings', 'getOptions']);
     documentService = jasmine.createSpyObj('DocumentService', ['getUploadedDocuments']);
     documentTypeService = jasmine.createSpyObj('DocumentTypeService', ['getRequiredDocumentTypes']);
     institutionService = jasmine.createSpyObj('InstitutionService', ['getInstitutions']);
@@ -58,8 +54,16 @@ describe('ApplicationSubmissionComponent', () => {
     wizardService.submit.and.returnValue(of([{ id: 42 }, { id: 43 }]) as never);
 
     applicationService.hasActiveApplication.and.returnValue(of(false) as never);
-    buildingService.getBuildingsByInstitution.and.returnValue(of([building]) as never);
-    buildingService.getAllBuildings.and.returnValue(of({ content: [building] }) as never);
+    applyOptions.getBuildings.and.returnValue(of([building]) as never);
+    applyOptions.getOptions.and.returnValue(
+      of({
+        companyId: 3,
+        companyName: 'Acme',
+        openIntakes: [{ intakeId: 11 }],
+        existingApplications: [],
+        missingDocuments: [],
+      }) as never
+    );
     documentService.getUploadedDocuments.and.returnValue(of([]) as never);
     documentTypeService.getRequiredDocumentTypes.and.returnValue(of([]) as never);
     institutionService.getInstitutions.and.returnValue(of([{ id: 1, name: 'UCT' }]) as never);
@@ -73,7 +77,7 @@ describe('ApplicationSubmissionComponent', () => {
         provideNoopAnimations(),
         { provide: AuthService, useValue: authService },
         { provide: ApplicationService, useValue: applicationService },
-        { provide: BuildingService, useValue: buildingService },
+        { provide: ApplyOptionsService, useValue: applyOptions },
         { provide: DocumentService, useValue: documentService },
         { provide: DocumentTypeService, useValue: documentTypeService },
         { provide: InstitutionService, useValue: institutionService },
@@ -106,6 +110,8 @@ describe('ApplicationSubmissionComponent', () => {
       gender: 'Female',
       courseName: 'BSc',
     });
+    component.allBuildings = [building] as never;
+    component.onBuildingSelectionChanged([5]);
   }
 
   /**
@@ -194,17 +200,15 @@ describe('ApplicationSubmissionComponent', () => {
       component.loadStudentProfile();
 
       expect(component.institutionName).toBe('UCT');
-      expect(buildingService.getBuildingsByInstitution).toHaveBeenCalledWith(1);
+      expect(applyOptions.getBuildings).toHaveBeenCalledWith(1);
       expect(component.buildings).toEqual([building] as never);
     });
 
-    it('loadStudentProfile_institutionHasNoBuildings_showsAllBuildings', () => {
-      studentService.getStudentProfile.and.returnValue(of({ id: 7, institutionId: 1 }) as never);
-      buildingService.getBuildingsByInstitution.and.returnValue(of([]) as never);
-
+    it('loadStudentProfile_noInstitution_saysSo', () => {
       component.loadStudentProfile();
 
-      expect(buildingService.getAllBuildings).toHaveBeenCalled();
+      expect(showWarning).toHaveBeenCalled();
+      expect(applyOptions.getBuildings).not.toHaveBeenCalled();
     });
 
     it('loadStudentProfile_institutionLookupFails_warnsAndStillLoadsBuildings', () => {
@@ -241,18 +245,8 @@ describe('ApplicationSubmissionComponent', () => {
       expect(studentService.getStudentProfile).toHaveBeenCalledTimes(1);
     });
 
-    it('loadBuildings_institutionFilterFails_warnsAndShowsAllBuildings', () => {
-      component.studentInstitutionId = 1;
-      buildingService.getBuildingsByInstitution.and.returnValue(failure() as never);
-
-      component.loadBuildings();
-
-      expect(showWarning).toHaveBeenCalled();
-      expect(buildingService.getAllBuildings).toHaveBeenCalled();
-    });
-
-    it('loadBuildings_allBuildingsFail_warns', () => {
-      buildingService.getAllBuildings.and.returnValue(failure() as never);
+    it('loadBuildings_fails_warns', () => {
+      applyOptions.getBuildings.and.returnValue(failure() as never);
 
       component.loadBuildings();
 
@@ -261,34 +255,28 @@ describe('ApplicationSubmissionComponent', () => {
   });
 
   describe('building search', () => {
-    it('onBuildingSearch_emptyQuery_reloadsTheList', () => {
-      component.onBuildingSearch('');
+    const other = { id: 6, name: 'Match', tenantId: 3 };
 
-      expect(buildingService.searchBuildings).not.toHaveBeenCalled();
-      expect(buildingService.getAllBuildings).toHaveBeenCalled();
+    beforeEach(() => {
+      component.allBuildings = [building, other] as never;
     });
 
     it('onBuildingSearch_query_showsTheMatches', () => {
-      const match = { id: 6, name: 'Match' };
-      buildingService.searchBuildings.and.returnValue(of({ content: [match] }) as never);
-
       component.onBuildingSearch('mat');
 
-      expect(component.buildings).toEqual([match] as never);
+      expect(component.buildings).toEqual([other] as never);
     });
 
-    it('onBuildingSearch_searchFails_warns', () => {
-      buildingService.searchBuildings.and.returnValue(failure() as never);
+    it('onBuildingSearch_emptyQuery_showsEveryBuilding', () => {
+      component.onBuildingSearch('');
 
-      component.onBuildingSearch('mat');
-
-      expect(showWarning).toHaveBeenCalled();
+      expect(component.buildings).toEqual([building, other] as never);
     });
   });
 
   describe('choosing a building', () => {
     beforeEach(() => {
-      component.buildings = [building] as never;
+      component.allBuildings = [building] as never;
     });
 
     it('onBuildingSelectionChanged_newCompany_reloadsItsRequiredDocuments', () => {
@@ -345,9 +333,10 @@ describe('ApplicationSubmissionComponent', () => {
         gender: 'Female',
         courseName: 'BSc Computer Science',
         requiresAccessibility: true,
-        preferredBuildingIds: [5],
         termsAccepted: true,
       });
+      component.allBuildings = [building] as never;
+      component.onBuildingSelectionChanged([5]);
     }
 
     function refresh(): void {
@@ -428,6 +417,7 @@ describe('ApplicationSubmissionComponent', () => {
       component.studentProfile = { institutionId: 1, yearOfStudyId: 2 } as StudentResponse;
 
       component.onSubmit();
+      expect(wizardService.submit).toHaveBeenCalled();
       refresh();
 
       expect(component.applicationForm.value.courseName).toBe('BSc Computer Science');

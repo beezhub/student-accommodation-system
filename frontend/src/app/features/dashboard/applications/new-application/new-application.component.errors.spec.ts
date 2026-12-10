@@ -38,7 +38,18 @@ describe('NewApplicationComponent submit errors', () => {
         { provide: AuthService, useValue: { currentUserValue: { id: '1' } } },
         {
           provide: ApplyOptionsService,
-          useValue: { getBuildings: () => of([]), getOptions: () => of() },
+          // GH-495: a company that is checked and ready, so the form is allowed to submit.
+          useValue: {
+            getBuildings: () => of([{ id: 5, name: 'Building', tenantId: 1 }]),
+            getOptions: () =>
+              of({
+                companyId: 1,
+                companyName: 'Company A',
+                openIntakes: [{ intakeId: 9 }],
+                existingApplications: [],
+                missingDocuments: [],
+              }),
+          },
         },
         { provide: InstitutionService, useValue: { getInstitutions: () => of([]) } },
         {
@@ -52,35 +63,7 @@ describe('NewApplicationComponent submit errors', () => {
     const component = TestBed.createComponent(NewApplicationComponent).componentInstance;
     component.ngOnInit();
     component.applicationForm.patchValue({ courseName: 'BSc Computer Science' });
-    // GH-495: a company that is checked and ready, so the form is allowed to submit.
-    const annual = {
-      intakeId: 9,
-      intakeName: 'Annual',
-      academicYearId: 2,
-      academicYearName: '2027',
-      stayStartDate: '2027-02-01',
-      stayEndDate: '2027-11-30',
-      applicationOpenDate: '2026-07-01',
-      applicationCloseDate: '2027-01-31',
-    };
-    component.checks = [
-      {
-        companyId: 1,
-        companyName: 'Company A',
-        buildingIds: [5],
-        loading: false,
-        loadError: null,
-        chosenIntakeId: 9,
-        options: {
-          companyId: 1,
-          companyName: 'Company A',
-          openIntakes: [annual],
-          existingApplications: [],
-          missingDocuments: [],
-        },
-      },
-    ];
-    component.applicationForm.patchValue({ preferredBuildingIds: [5] });
+    component.onBuildingSelectionChanged([5]);
     component.onSubmit();
 
     expect(component.submitError?.message).toBe('Missing required documents: ID Copy');
