@@ -111,6 +111,7 @@ describe('AuthService', () => {
         lastName: 'Doe',
         email: 'john@example.com',
         password: 'Password1!',
+        acceptedPrivacyPolicy: true,
       };
       let result: User | undefined;
 
@@ -157,6 +158,7 @@ describe('AuthService', () => {
 
     it('logout_withToken_callsBackendSoTheTokenIsBlacklisted', () => {
       tokenStorageSpy.getToken.and.returnValue('a.b.c');
+      tokenStorageSpy.isTokenValid.and.returnValue(true);
 
       service.logout();
 
@@ -167,6 +169,7 @@ describe('AuthService', () => {
 
     it('logout_backendFails_localSessionStillCleared', () => {
       tokenStorageSpy.getToken.and.returnValue('a.b.c');
+      tokenStorageSpy.isTokenValid.and.returnValue(true);
       localStorage.setItem('currentUser', JSON.stringify(mockUser));
 
       service.logout();
@@ -178,6 +181,16 @@ describe('AuthService', () => {
       expect(tokenStorageSpy.removeToken).toHaveBeenCalled();
       expect(localStorage.getItem('currentUser')).toBeNull();
       expect(service.currentUserValue).toBeNull();
+    });
+
+    it('logout_expiredToken_makesNoRequest', () => {
+      tokenStorageSpy.getToken.and.returnValue('a.b.c');
+      tokenStorageSpy.isTokenValid.and.returnValue(false);
+
+      service.logout();
+
+      httpMock.expectNone(`${apiUrl}/logout`);
+      expect(tokenStorageSpy.removeToken).toHaveBeenCalled();
     });
 
     it('logout_withoutToken_makesNoRequest', () => {

@@ -6,7 +6,7 @@ import {
   inject,
 } from '@angular/core';
 
-import { RouterModule, Router } from '@angular/router';
+import { ActivatedRoute, RouterModule, Router } from '@angular/router';
 import { FormBuilder, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { AuthService } from '../../../core/services/auth.service';
 import { YearOfStudyService } from '../../../core/services/year-of-study.service';
@@ -23,6 +23,7 @@ import { ChangePasswordDialogComponent } from './change-password-dialog/change-p
 import { DeleteAccountDialogComponent } from './delete-account-dialog/delete-account-dialog.component';
 import { ErrorHandlingService, ParsedError } from '../../../core/services/error-handling.service';
 import { parseLocalDate, toLocalDateString } from '../../../core/utils/local-date';
+import { safeReturnUrl } from '../../../core/utils/safe-return-url';
 import { GENDER_OPTIONS, normalizeGender } from '../../../core/utils/gender';
 import { ErrorDisplayComponent } from '../../../shared/error-display/error-display.component';
 import { User } from '../../../core/models/user.model';
@@ -45,13 +46,17 @@ export class ProfileComponent implements OnInit {
   private readonly snackBar = inject(MatSnackBar);
   private readonly dialog = inject(MatDialog);
   private readonly router = inject(Router);
+  /** The page that sent the student here to add details; they go back to it after saving (#592). */
+  private readonly returnUrl = safeReturnUrl(
+    inject(ActivatedRoute).snapshot.queryParamMap.get('returnUrl')
+  );
   private readonly errorService = inject(ErrorHandlingService);
   private readonly cdr = inject(ChangeDetectorRef);
 
   currentUser: User | null = null;
   profileForm: FormGroup;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  isEditing = false;
+  isEditing = this.returnUrl !== null;
   isSaving = false;
   institutions: readonly Institution[] = [];
   yearsOfStudy: readonly YearOfStudy[] = [];
@@ -290,6 +295,9 @@ export class ProfileComponent implements OnInit {
           }
 
           this.errorService.showSuccess('Profile updated successfully!');
+          if (this.returnUrl) {
+            this.router.navigateByUrl(this.returnUrl);
+          }
           this.cdr.markForCheck();
         },
         error: (error) => {

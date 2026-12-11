@@ -192,6 +192,14 @@ app:
       # on an existing deployment acts on the whole backlog at once, so the job logs what it would
       # delete and deletes nothing. See docs/BACKUP_AND_RESTORE.md before flipping it.
       dry-run: ${DOCUMENT_RETENTION_DRY_RUN:true}
+  # Deletes STUDENT accounts with no sign-in for this many years, as the privacy policy says (#584).
+  # Kept back: a student with an application in progress or a bed held anywhere.
+  account-retention:
+    cron: ${ACCOUNT_RETENTION_CRON:0 0 4 * * *}
+    inactive-years: ${ACCOUNT_RETENTION_INACTIVE_YEARS:5}
+    # Acting by default: nothing can qualify until years after launch, and the policy promises it.
+    # Set to true to log what would be deleted instead.
+    dry-run: ${ACCOUNT_RETENTION_DRY_RUN:false}
 async:
   core-pool-size: ${ASYNC_CORE_POOL_SIZE:10}
   max-pool-size: ${ASYNC_MAX_POOL_SIZE:20}

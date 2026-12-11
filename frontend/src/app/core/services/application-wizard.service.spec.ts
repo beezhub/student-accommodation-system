@@ -21,6 +21,7 @@ describe('ApplicationWizardService', () => {
     courseName: 'BSc',
     requiresAccessibility: true,
     preferredBuildingIds: [5],
+    intakeIds: { 3: 12 },
     specialRequirements: null,
   };
 
@@ -54,6 +55,7 @@ describe('ApplicationWizardService', () => {
     expect(application.courseName).toBe('BSc');
     expect(application.requiresAccessibility).toBeTrue();
     expect(application.preferredBuildingIds).toEqual([5]);
+    expect(application.intakeIds).toEqual({ 3: 12 });
     expect(created).toEqual([{ id: 42 }]);
   });
 

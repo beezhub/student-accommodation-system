@@ -1,0 +1,21 @@
+<section class="profile-prompt" aria-labelledby="profile-prompt-title">
+  <h2 id="profile-prompt-title" class="profile-prompt-title">
+    <mat-icon aria-hidden="true">assignment_ind</mat-icon>
+    Complete your profile to apply
+  </h2>
+  <p>We need these details before you can apply:</p>
+  <ul>
+    @for (detail of missing; track detail) {
+    <li>{{ detail }}</li>
+    }
+  </ul>
+  <p>Once you save them, we bring you back here.</p>
+  <a
+    mat-flat-button
+    color="primary"
+    routerLink="/profile"
+    [queryParams]="{ returnUrl: '/applications/new' }"
+  >
+    Complete profile
+  </a>
+</section>

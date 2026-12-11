@@ -37,6 +37,7 @@ public class ScheduledJobRunner {
     private final AllocationBatchService allocationBatchService;
     private final OrphanFileCleanupJob orphanFileCleanupJob;
     private final DocumentRetentionJob documentRetentionJob;
+    private final InactiveAccountRetentionJob inactiveAccountRetentionJob;
     private final OfferReminderService offerReminderService;
     private final CheckInReminderService checkInReminderService;
     private final NotificationRetryService notificationRetryService;
@@ -117,6 +118,21 @@ public class ScheduledJobRunner {
         log.info("job={} action=start", jobName);
         try {
             int processed = documentRetentionJob.expireDocumentsPastRetention();
+            log.info("job={} action=complete processed={}", jobName, processed);
+            meterRegistry.counter("sas.jobs." + jobName + ".processed").increment(processed);
+        } catch (Exception e) {
+            log.error("job={} action=failed", jobName, e);
+            meterRegistry.counter("sas.jobs." + jobName + ".failures").increment();
+        }
+    }
+
+    /** Deletes student accounts with no sign-in for years (#584). In UTC, like the other nightly jobs. */
+    @Scheduled(cron = "${app.account-retention.cron:0 0 4 * * *}", zone = "UTC")
+    public void runInactiveAccountRetention() {
+        String jobName = "inactiveAccountRetention";
+        log.info("job={} action=start", jobName);
+        try {
+            int processed = inactiveAccountRetentionJob.deleteInactiveAccounts();
             log.info("job={} action=complete processed={}", jobName, processed);
             meterRegistry.counter("sas.jobs." + jobName + ".processed").increment(processed);
         } catch (Exception e) {

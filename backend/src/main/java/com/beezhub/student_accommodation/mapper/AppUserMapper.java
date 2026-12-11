@@ -23,8 +23,11 @@ public interface AppUserMapper {
     @Mapping(target = "userRole", constant = "STUDENT")
     @Mapping(target = "emailVerified", constant = "false")
     @Mapping(target = "mustChangePassword", constant = "false")
+    @Mapping(target = "lastLoginAt", ignore = true)
     @Mapping(target = "accountLockedUntil", ignore = true)
     @Mapping(target = "failedLoginAttempts", ignore = true)
+    @Mapping(target = "privacyPolicyAcceptedAt", ignore = true)
+    @Mapping(target = "privacyPolicyVersion", ignore = true)
     AppUser toEntity(SignupRequest signupRequest, String password);
 
     // Admin-created users: every role except STUDENT (UserManagementService.validateAdminCreatableRole).
@@ -39,8 +42,11 @@ public interface AppUserMapper {
     @Mapping(target = "userRole", expression = "java(mapAdminRole(request.getUserRole()))")
     @Mapping(target = "emailVerified", constant = "true")
     @Mapping(target = "mustChangePassword", constant = "true")
+    @Mapping(target = "lastLoginAt", ignore = true)
     @Mapping(target = "accountLockedUntil", ignore = true)
     @Mapping(target = "failedLoginAttempts", ignore = true)
+    @Mapping(target = "privacyPolicyAcceptedAt", ignore = true)
+    @Mapping(target = "privacyPolicyVersion", ignore = true)
     AppUser toEntityFromAdminRequest(CreateUserRequest request, String password);
 
     @Mapping(target = "accountLockedUntil", source = "accountLockedUntil")
@@ -51,11 +57,12 @@ public interface AppUserMapper {
         return UserRole.enumRoleOf(role);
     }
 
-    // Validate only PLATFORM_ADMIN, BUILDING_STAFF for admin-created users
+    // Students sign up themselves, and ADMIN is deprecated. UserManagementService refuses
+    // BUILDING_STAFF before this is reached (#414).
     default UserRole mapAdminRole(String role) {
         UserRole userRole = UserRole.enumRoleOf(role);
         if (userRole == UserRole.STUDENT || userRole == UserRole.ADMIN) {
-            throw new IllegalArgumentException("Can only create PLATFORM_ADMIN or BUILDING_STAFF users through this endpoint");
+            throw new IllegalArgumentException("Students and the deprecated ADMIN role cannot be created through this endpoint");
         }
         return userRole;
     }

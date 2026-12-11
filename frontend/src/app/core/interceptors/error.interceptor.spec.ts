@@ -5,6 +5,7 @@ import { MatSnackBar } from '@angular/material/snack-bar';
 import { Observable, throwError, of } from 'rxjs';
 import { errorInterceptor } from './error.interceptor';
 import { TokenStorageService } from '../services/token-storage.service';
+import { NotificationService } from '../services/notification.service';
 
 /**
  * GH-150: a 403 navigated to `/unauthorized`, a route that does not exist, so the wildcard dropped
@@ -21,6 +22,7 @@ describe('errorInterceptor', () => {
   let router: { navigate: jasmine.Spy; navigateByUrl: jasmine.Spy; url: string };
   let snackBar: jasmine.SpyObj<MatSnackBar>;
   let tokenStorage: jasmine.SpyObj<TokenStorageService>;
+  let notifications: jasmine.SpyObj<NotificationService>;
 
   const run = (request: HttpRequest<unknown>, error: HttpErrorResponse): Promise<unknown> => {
     const next: HttpHandlerFn = () => throwError(() => error) as Observable<HttpEvent<unknown>>;
@@ -43,11 +45,16 @@ describe('errorInterceptor', () => {
       'removeToken',
     ]);
 
+    notifications = jasmine.createSpyObj<NotificationService>('NotificationService', [
+      'stopNotifications',
+    ]);
+
     TestBed.configureTestingModule({
       providers: [
         { provide: Router, useValue: router },
         { provide: MatSnackBar, useValue: snackBar },
         { provide: TokenStorageService, useValue: tokenStorage },
+        { provide: NotificationService, useValue: notifications },
       ],
     });
   });
@@ -132,6 +139,22 @@ describe('errorInterceptor', () => {
     expect(router.navigate).toHaveBeenCalledWith(['/login'], {
       queryParams: { returnUrl: '/admin/system-settings' },
     });
+  });
+
+  it('unauthorizedResponse_stopsNotifications', async () => {
+    await run(new HttpRequest('GET', '/api/notifications'), new HttpErrorResponse({ status: 401 }));
+
+    expect(notifications.stopNotifications).toHaveBeenCalled();
+    expect(tokenStorage.removeToken).toHaveBeenCalled();
+  });
+
+  it('forbiddenResponse_leavesNotificationsRunning', async () => {
+    await run(
+      new HttpRequest('GET', '/api/admin/system-settings'),
+      new HttpErrorResponse({ status: 403 })
+    );
+
+    expect(notifications.stopNotifications).not.toHaveBeenCalled();
   });
 
   it('successfulResponse_passesThrough', async () => {

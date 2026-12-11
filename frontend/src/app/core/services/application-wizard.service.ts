@@ -20,6 +20,8 @@ export interface WizardStep4 {
   courseName: string;
   requiresAccessibility: boolean;
   preferredBuildingIds: number[];
+  /** Intake id by company id, as chosen on the form (#591). */
+  intakeIds: Record<number, number>;
   specialRequirements: string | null;
 }
 
@@ -56,6 +58,7 @@ export class ApplicationWizardService {
           preferredBuildingIds: step.preferredBuildingIds.length
             ? step.preferredBuildingIds
             : undefined,
+          intakeIds: step.intakeIds,
           specialRequirements: step.specialRequirements || null,
           institutionName: step.institutionName,
           courseName: step.courseName,

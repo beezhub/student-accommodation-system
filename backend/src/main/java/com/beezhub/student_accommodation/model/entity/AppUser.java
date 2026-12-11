@@ -53,6 +53,10 @@ public class AppUser implements TenantAware {
     @Column(name = "account_locked_until")
     private LocalDateTime accountLockedUntil;
 
+    /** Last successful sign-in; null if none since it was first recorded (#584). */
+    @Column(name = "last_login_at")
+    private LocalDateTime lastLoginAt;
+
     @Column(name = "failed_login_attempts")
     @Builder.Default
     private Integer failedLoginAttempts = 0;
@@ -65,6 +69,14 @@ public class AppUser implements TenantAware {
 
     @Column(name = "tenant_id")
     private Long tenantId;
+
+    /** When the privacy policy was accepted at signup; null for older and admin-created accounts (#559). */
+    @Column(name = "privacy_policy_accepted_at")
+    private LocalDateTime privacyPolicyAcceptedAt;
+
+    /** Which policy was accepted: {@code PrivacyPolicy.VERSION} at the time (#559). */
+    @Column(name = "privacy_policy_version", length = 20)
+    private String privacyPolicyVersion;
 
     @PrePersist
     protected void onCreate() {

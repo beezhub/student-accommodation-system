@@ -6,12 +6,15 @@ import com.beezhub.student_accommodation.mapper.AppUserMapper;
 import com.beezhub.student_accommodation.model.dto.CreateUserRequest;
 import com.beezhub.student_accommodation.model.dto.UserData;
 import com.beezhub.student_accommodation.model.entity.AppUser;
+import com.beezhub.student_accommodation.model.entity.Tenant;
 import com.beezhub.student_accommodation.model.enums.UserRole;
+import com.beezhub.student_accommodation.model.event.AdminTenantAssignedEvent;
 import com.beezhub.student_accommodation.repository.AppUserRepository;
 import com.beezhub.student_accommodation.service.tenant.TenantContext;
 import com.beezhub.student_accommodation.service.tenant.TenantService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -34,6 +37,7 @@ public class UserManagementService {
     private final TenantService tenantService;
     private final PasswordEncoder passwordEncoder;
     private final AppUserMapper appUserMapper;
+    private final ApplicationEventPublisher eventPublisher;
 
     @Transactional
     public UserData createUser(CreateUserRequest request) {
@@ -54,6 +58,7 @@ public class UserManagementService {
             passwordEncoder.encode(request.getPassword())
         );
 
+        Tenant company = null;
         if (role == UserRole.TENANT_ADMIN && request.getTenantId() == null) {
             // #413: waits for a company's admin screen to pick it. Tenant 0 opens every company's
             // data (GH-212), so it waits locked, as V2026_09_06_1500 locks such accounts;
@@ -61,12 +66,20 @@ public class UserManagementService {
             user.setTenantId(TenantContext.PLATFORM_TENANT_ID);
             user.setAccountLockedUntil(LOCKED_UNTIL_ASSIGNED);
         } else {
-            user.setTenantId(resolveTenantForRole(role, request.getTenantId()));
+            company = resolveTenantForRole(role, request.getTenantId());
+            user.setTenantId(company == null ? TenantContext.PLATFORM_TENANT_ID : company.getId());
         }
 
         // Save and return
         AppUser savedUser = userRepository.save(user);
         log.info("User created successfully: {} with role: {}", savedUser.getEmail(), savedUser.getUserRole());
+
+        // A company admin created with its company can sign in now, so it gets the same welcome
+        // as one added to a company later (GH-419). One created without a company gets nothing
+        // until UnassignedAdminService.assignTenant adds it to one.
+        if (role == UserRole.TENANT_ADMIN && company != null) {
+            eventPublisher.publishEvent(new AdminTenantAssignedEvent(savedUser, company));
+        }
 
         return appUserMapper.toUserData(savedUser);
     }
@@ -116,11 +129,17 @@ public class UserManagementService {
      * </ul>
      */
     private void validateAdminCreatableRole(UserRole role, Long tenantId) {
+        if (role == UserRole.BUILDING_STAFF) {
+            // #414: no endpoint grants this role anything, so every admin page failed for the
+            // account. It is not created until what building staff may do is designed.
+            throw new IllegalArgumentException(
+                    "Building staff accounts cannot be created yet: the role has no admin access");
+        }
         if (role == UserRole.STUDENT) {
             // The list is built rather than written out, so adding a role cannot leave it stale
             // the way it already had (GH-238).
             String creatable = java.util.Arrays.stream(UserRole.values())
-                    .filter(candidate -> candidate != UserRole.STUDENT)
+                    .filter(candidate -> candidate != UserRole.STUDENT && candidate != UserRole.BUILDING_STAFF)
                     .map(Enum::name)
                     .collect(java.util.stream.Collectors.joining(", "));
             throw new IllegalArgumentException("Invalid role for admin creation. Allowed: " + creatable);
@@ -128,7 +147,8 @@ public class UserManagementService {
     }
 
     /**
-     * The tenant a new account is scoped to.
+     * The company a new account is scoped to, or {@code null} for a platform role, which is
+     * scoped to the platform tenant.
      *
      * <p>This used to fall back to the acting context when the request carried no tenant. A
      * platform admin creating a tenant admin therefore stamped the new account with tenant 0,
@@ -144,13 +164,13 @@ public class UserManagementService {
      * PLATFORM_STAFF takes the platform branch instead of falling into the tenant-scoped one and
      * failing creation with a demand for a company it should not have (GH-238).
      */
-    private Long resolveTenantForRole(UserRole role, Long requestedTenantId) {
+    private Tenant resolveTenantForRole(UserRole role, Long requestedTenantId) {
         if (role.isPlatformLevel()) {
             if (requestedTenantId != null && !TenantContext.PLATFORM_TENANT_ID.equals(requestedTenantId)) {
                 throw new IllegalArgumentException(
                         "Platform roles are not scoped to a tenant");
             }
-            return TenantContext.PLATFORM_TENANT_ID;
+            return null;
         }
 
         if (requestedTenantId == null || TenantContext.PLATFORM_TENANT_ID.equals(requestedTenantId)) {
@@ -162,7 +182,6 @@ public class UserManagementService {
         // refuses a company that has been deactivated: this route created TENANT_ADMIN and
         // BUILDING_STAFF accounts against a switched-off company while the other route to the
         // same thing, TenantAdminService, refused it (GH-267).
-        tenantService.requireTenantAcceptingNewRecords(requestedTenantId);
-        return requestedTenantId;
+        return tenantService.requireTenantAcceptingNewRecords(requestedTenantId);
     }
 }

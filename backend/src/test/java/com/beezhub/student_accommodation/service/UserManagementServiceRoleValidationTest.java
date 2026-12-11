@@ -5,13 +5,16 @@ import com.beezhub.student_accommodation.mapper.AppUserMapper;
 import com.beezhub.student_accommodation.model.dto.CreateUserRequest;
 import com.beezhub.student_accommodation.model.dto.UserData;
 import com.beezhub.student_accommodation.model.entity.AppUser;
+import com.beezhub.student_accommodation.model.entity.Tenant;
 import com.beezhub.student_accommodation.model.enums.UserRole;
+import com.beezhub.student_accommodation.model.event.AdminTenantAssignedEvent;
 import com.beezhub.student_accommodation.repository.AppUserRepository;
 import com.beezhub.student_accommodation.exceptions.InactiveTenantException;
 import com.beezhub.student_accommodation.exceptions.TenantNotFoundException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
@@ -21,6 +24,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
 import com.beezhub.student_accommodation.exceptions.UserNotFoundException;
@@ -57,6 +61,9 @@ class UserManagementServiceRoleValidationTest {
     @Mock
     private AppUserMapper appUserMapper;
 
+    @Mock
+    private ApplicationEventPublisher eventPublisher;
+
     @InjectMocks
     private UserManagementService userManagementService;
 
@@ -86,6 +93,9 @@ class UserManagementServiceRoleValidationTest {
     @BeforeEach
     void setUp() {
         when(userRepository.findByEmail(anyString())).thenReturn(Optional.empty());
+        // Any company asked for exists and is active, unless a test says otherwise.
+        when(tenantService.requireTenantAcceptingNewRecords(any())).thenAnswer(invocation ->
+                Tenant.builder().id(invocation.getArgument(0)).name("Company A").isActive(true).build());
     }
 
     private void stubPasswordEncoder() {
@@ -120,45 +130,37 @@ class UserManagementServiceRoleValidationTest {
         when(appUserMapper.toUserData(any())).thenReturn(new UserData());
     }
 
-    @Test
-    @DisplayName("Creating a BUILDING_STAFF user with a tenant succeeds")
-    void createUser_buildingStaffWithTenant_succeeds() {
-        stubSuccessfulCreate(UserRole.BUILDING_STAFF);
-
-        UserData result = userManagementService.createUser(buildRequest("Building_Staff", 7L));
-        assertThat(result).isNotNull();
-    }
-
     /**
-     * GH-146: the tenant used to fall back to the acting context, so a platform admin creating a
-     * tenant-scoped account stamped it with tenant 0. That sentinel disables the Hibernate tenant
-     * filter and makes TenantOwnershipGuard wave every check through, so the new account silently
-     * became a platform-wide reader. There is no safe default, so there is no default.
+     * #414: no endpoint grants BUILDING_STAFF anything, so the account could sign in and every
+     * admin page failed. It is refused until the role is designed, with or without a company.
      */
-    @Test
-    @DisplayName("Creating a BUILDING_STAFF user without a tenant is rejected")
-    void createUser_buildingStaffWithoutTenant_throws() {
-        assertThatThrownBy(() -> userManagementService.createUser(buildRequest("Building_Staff")))
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.NullSource
+    @org.junit.jupiter.params.provider.ValueSource(longs = {7L, 0L})
+    @DisplayName("Creating a BUILDING_STAFF user is refused")
+    void createUser_buildingStaff_isRefused(Long tenantId) {
+        assertThatThrownBy(() -> userManagementService.createUser(buildRequest("Building_Staff", tenantId)))
                 .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("scoped to a specific institution tenant");
+                .hasMessageContaining("Building staff accounts cannot be created");
         verify(userRepository, never()).save(any());
+        verifyNoInteractions(tenantService, eventPublisher);
     }
 
     @Test
-    @DisplayName("Creating a BUILDING_STAFF user with the platform tenant is rejected")
-    void createUser_buildingStaffWithPlatformTenant_throws() {
-        assertThatThrownBy(() -> userManagementService.createUser(buildRequest("Building_Staff", 0L)))
+    @DisplayName("Refusing a student lists the creatable roles without BUILDING_STAFF")
+    void createUser_student_listsCreatableRolesWithoutBuildingStaff() {
+        assertThatThrownBy(() -> userManagementService.createUser(buildRequest("Student")))
                 .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("scoped to a specific institution tenant");
-        verify(userRepository, never()).save(any());
+                .hasMessageContaining("TENANT_ADMIN")
+                .hasMessageNotContaining("BUILDING_STAFF");
     }
 
     @Test
     @DisplayName("A tenant-scoped account is stamped with the requested tenant")
-    void createUser_buildingStaffWithTenant_stampsThatTenant() {
-        stubSuccessfulCreate(UserRole.BUILDING_STAFF);
+    void createUser_tenantAdminWithTenant_stampsThatTenant() {
+        stubSuccessfulCreate(UserRole.TENANT_ADMIN);
 
-        assertThat(createAndCapture(buildRequest("Building_Staff", 7L)).getTenantId()).isEqualTo(7L);
+        assertThat(createAndCapture(buildRequest("Tenant_Admin", 7L)).getTenantId()).isEqualTo(7L);
     }
 
     /**
@@ -190,6 +192,41 @@ class UserManagementServiceRoleValidationTest {
         assertThat(saved.getAccountLockedUntil()).isNull();
     }
 
+    /** GH-419: created with its company, the account can sign in now, so it is welcomed now. */
+    @Test
+    @DisplayName("A TENANT_ADMIN created with a company is sent the admin welcome")
+    void createUser_tenantAdminWithCompany_publishesWelcome() {
+        stubSuccessfulCreate(UserRole.TENANT_ADMIN);
+
+        userManagementService.createUser(buildRequest("Tenant_Admin", 7L));
+
+        ArgumentCaptor<AdminTenantAssignedEvent> event = ArgumentCaptor.forClass(AdminTenantAssignedEvent.class);
+        verify(eventPublisher).publishEvent(event.capture());
+        assertThat(event.getValue().admin().getEmail()).isEqualTo("test@example.com");
+        assertThat(event.getValue().company().getId()).isEqualTo(7L);
+    }
+
+    /** GH-419: no "waiting for a company" email. The welcome goes out when a company adds it. */
+    @Test
+    @DisplayName("A TENANT_ADMIN created without a company is sent nothing")
+    void createUser_tenantAdminWithoutCompany_publishesNothing() {
+        stubSuccessfulCreate(UserRole.TENANT_ADMIN);
+
+        userManagementService.createUser(buildRequest("Tenant_Admin"));
+
+        verifyNoInteractions(eventPublisher);
+    }
+
+    /** GH-419: the welcome is for company admins only. */
+    @Test
+    @DisplayName("Platform accounts are sent no admin welcome")
+    void createUser_otherRoles_publishNothing() {
+        stubSuccessfulCreate(UserRole.PLATFORM_ADMIN);
+        userManagementService.createUser(buildRequest("Platform_Admin"));
+
+        verifyNoInteractions(eventPublisher);
+    }
+
     /** Only "no company" waits. Naming the platform tenant outright is the GH-146 mistake. */
     @Test
     @DisplayName("A TENANT_ADMIN with the platform tenant named outright is still rejected")
@@ -211,7 +248,7 @@ class UserManagementServiceRoleValidationTest {
         when(tenantService.requireTenantAcceptingNewRecords(99L))
                 .thenThrow(new TenantNotFoundException("Property company not found with id: 99"));
 
-        assertThatThrownBy(() -> userManagementService.createUser(buildRequest("Building_Staff", 99L)))
+        assertThatThrownBy(() -> userManagementService.createUser(buildRequest("Tenant_Admin", 99L)))
                 .isInstanceOf(TenantNotFoundException.class);
         verify(userRepository, never()).save(any());
     }
@@ -228,7 +265,7 @@ class UserManagementServiceRoleValidationTest {
         when(tenantService.requireTenantAcceptingNewRecords(7L))
                 .thenThrow(new InactiveTenantException("Property company 'Gone Ltd' is deactivated"));
 
-        assertThatThrownBy(() -> userManagementService.createUser(buildRequest("Building_Staff", 7L)))
+        assertThatThrownBy(() -> userManagementService.createUser(buildRequest("Tenant_Admin", 7L)))
                 .isInstanceOf(InactiveTenantException.class);
         verify(userRepository, never()).save(any());
     }
