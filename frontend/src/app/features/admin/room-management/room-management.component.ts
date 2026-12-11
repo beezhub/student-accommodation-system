@@ -16,7 +16,7 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
-import { MatDialogModule, MatDialog } from '@angular/material/dialog';
+import { MatDialogModule, MatDialog, MatDialogRef } from '@angular/material/dialog';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
 import { MatTooltipModule } from '@angular/material/tooltip';
@@ -28,7 +28,13 @@ import { SelectionModel } from '@angular/cdk/collections';
 
 // Modern UI Components
 import { ModernStatusBadgeComponent } from '../../../shared/modern-status-badge/modern-status-badge.component';
-import { confirmAction } from '../../../shared/components/confirm-dialog/confirm-dialog.component';
+import { RoomActionsService } from './room-actions.service';
+import {
+  ROOM_COLUMNS,
+  getOccupancyClass,
+  getOccupancyText,
+  getYearRestrictionTooltip,
+} from './room-display.util';
 
 @Component({
   selector: 'app-room-management',
@@ -58,6 +64,7 @@ import { confirmAction } from '../../../shared/components/confirm-dialog/confirm
     SkeletonLoaderComponent,
     EmptyStateComponent,
   ],
+  providers: [RoomActionsService],
 })
 export class RoomManagementComponent implements OnInit {
   private roomService = inject(RoomService);
@@ -65,20 +72,11 @@ export class RoomManagementComponent implements OnInit {
   private fb = inject(FormBuilder);
   private dialog = inject(MatDialog);
   private snackBar = inject(MatSnackBar);
+  private roomActions = inject(RoomActionsService);
 
   rooms: RoomResponse[] = [];
   buildings: BuildingResponse[] = [];
-  displayedColumns: string[] = [
-    'select',
-    'roomNumber',
-    'buildingName',
-    'capacity',
-    'monthlyRate',
-    'currentOccupancy',
-    'attributes',
-    'status',
-    'actions',
-  ];
+  displayedColumns: string[] = [...ROOM_COLUMNS];
 
   isLoading = false;
   totalElements = 0;
@@ -165,12 +163,7 @@ export class RoomManagementComponent implements OnInit {
         width: '600px',
         data: { mode: 'create', buildings: this.buildings },
       });
-
-      dialogRef.afterClosed().subscribe((result) => {
-        if (result) {
-          this.loadRooms();
-        }
-      });
+      this.reloadWhenSaved(dialogRef);
     });
   }
 
@@ -181,12 +174,7 @@ export class RoomManagementComponent implements OnInit {
         maxWidth: '95vw',
         data: { buildings: this.buildings },
       });
-
-      dialogRef.afterClosed().subscribe((result) => {
-        if (result) {
-          this.loadRooms();
-        }
-      });
+      this.reloadWhenSaved(dialogRef);
     });
   }
 
@@ -196,39 +184,12 @@ export class RoomManagementComponent implements OnInit {
         width: '600px',
         data: { mode: 'edit', room, buildings: this.buildings },
       });
-
-      dialogRef.afterClosed().subscribe((result) => {
-        if (result) {
-          this.loadRooms();
-        }
-      });
+      this.reloadWhenSaved(dialogRef);
     });
   }
 
   deleteRoom(room: RoomResponse): void {
-    confirmAction(this.dialog, {
-      title: 'Delete this room?',
-      message: `Room "${room.roomNumber}" is removed permanently. This cannot be undone.`,
-      confirmLabel: 'Delete',
-      destructive: true,
-    }).subscribe((confirmed) => {
-      if (!confirmed) return;
-      this.roomService.deleteRoom(room.id).subscribe({
-        next: () => {
-          this.snackBar.open('Room deleted successfully', 'Close', { duration: 3000 });
-          this.loadRooms();
-        },
-        error: (error) => {
-          console.error('Failed to delete room:', error);
-          const message: string | undefined = error?.error?.errors?.[0];
-          this.snackBar.open(
-            message || 'Failed to delete room. It may have active allocations.',
-            'Close',
-            { duration: 5000 }
-          );
-        },
-      });
-    });
+    this.roomActions.deleteRoom(room, () => this.loadRooms());
   }
 
   openAttributesDialog(room: RoomResponse): void {
@@ -242,13 +203,17 @@ export class RoomManagementComponent implements OnInit {
           buildingName: room.buildingName,
         },
       });
+      // Refresh rooms data to show updated attributes
+      this.reloadWhenSaved(dialogRef);
+    });
+  }
 
-      dialogRef.afterClosed().subscribe((result) => {
-        if (result) {
-          // Refresh rooms data to show updated attributes
-          this.loadRooms();
-        }
-      });
+  /** Reloads the rooms when a dialog closes with a result. */
+  private reloadWhenSaved(dialogRef: MatDialogRef<unknown>): void {
+    dialogRef.afterClosed().subscribe((result) => {
+      if (result) {
+        this.loadRooms();
+      }
     });
   }
 
@@ -265,41 +230,9 @@ export class RoomManagementComponent implements OnInit {
     this.filtersVisible = !this.filtersVisible;
   }
 
-  getOccupancyText(room: RoomResponse): string {
-    if (!room || room.currentOccupancy === undefined || room.capacity === undefined) {
-      return '- / -';
-    }
-    return `${room.currentOccupancy} / ${room.capacity}`;
-  }
-
-  getOccupancyClass(room: RoomResponse): string {
-    if (
-      !room ||
-      room.currentOccupancy === undefined ||
-      room.capacity === undefined ||
-      room.capacity === 0
-    ) {
-      return 'empty';
-    }
-    const percentage = (room.currentOccupancy / room.capacity) * 100;
-    if (percentage === 0) return 'empty';
-    if (percentage < 100) return 'partial';
-    return 'full';
-  }
-
-  getYearRestrictionTooltip(room: RoomResponse): string {
-    const min = room.minYearOfStudy;
-    const max = room.maxYearOfStudy;
-
-    if (min && max) {
-      return `Year ${min} - ${max} students only`;
-    } else if (min) {
-      return `Year ${min}+ students only`;
-    } else if (max) {
-      return `Up to Year ${max} students only`;
-    }
-    return 'Year of Study Restriction';
-  }
+  readonly getOccupancyText = getOccupancyText;
+  readonly getOccupancyClass = getOccupancyClass;
+  readonly getYearRestrictionTooltip = getYearRestrictionTooltip;
 
   // Selection methods for bulk operations
   isAllSelected(): boolean {
