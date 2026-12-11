@@ -23,13 +23,22 @@ import { StagedAllocationService } from '../../../core/services/staged-allocatio
 import {
   StagedAllocation,
   BatchAllocationProposal,
-  BatchConfirmationResult,
   FailedProposal,
 } from '../../../core/models/allocation.models';
 import { ModernStatusBadgeComponent } from '../../../shared/modern-status-badge/modern-status-badge.component';
 import { SkeletonLoaderComponent } from '../../../shared/components/skeleton-loader/skeleton-loader.component';
 import { EmptyStateComponent } from '../../../shared/components/empty-state/empty-state.component';
 import { MatPaginatorModule, PageEvent } from '@angular/material/paginator';
+import {
+  ProposalReviewHost,
+  StagedProposalActionsService,
+} from './staged-proposal-actions.service';
+import {
+  REVIEW_COLUMNS,
+  SELECTION_COLUMNS,
+  newBatchId,
+  scoreRingStyle,
+} from './staged-allocation.util';
 
 @Component({
   selector: 'app-staged-allocation',
@@ -53,14 +62,16 @@ import { MatPaginatorModule, PageEvent } from '@angular/material/paginator';
     SkeletonLoaderComponent,
     EmptyStateComponent,
   ],
+  providers: [StagedProposalActionsService],
   templateUrl: './staged-allocation.component.html',
   styleUrls: ['./staged-allocation.component.scss'],
 })
-export class StagedAllocationComponent implements OnInit {
+export class StagedAllocationComponent implements OnInit, ProposalReviewHost {
   private fb = inject(FormBuilder);
   private adminService = inject(AdminService);
   private stagedAllocationService = inject(StagedAllocationService);
   private snackBar = inject(MatSnackBar);
+  private proposalActions = inject(StagedProposalActionsService);
 
   @ViewChild('stepper') stepper!: MatStepper;
 
@@ -68,13 +79,7 @@ export class StagedAllocationComponent implements OnInit {
   selectionForm: FormGroup;
   availableApplications: ApplicationResponse[] = [];
   selection = new SelectionModel<ApplicationResponse>(true, []);
-  displayedColumnsSelection: string[] = [
-    'select',
-    'studentName',
-    'applicationCode',
-    'preferredBuilding',
-    'status',
-  ];
+  displayedColumnsSelection: string[] = [...SELECTION_COLUMNS];
   isLoadingApplications = false;
 
   // Step 2: Proposal
@@ -84,14 +89,7 @@ export class StagedAllocationComponent implements OnInit {
 
   // Step 3: Review
   proposals: StagedAllocation[] = [];
-  displayedColumnsReview: string[] = [
-    'studentName',
-    'room',
-    'score',
-    'warnings',
-    'status',
-    'actions',
-  ];
+  displayedColumnsReview: string[] = [...REVIEW_COLUMNS];
   confirmedCount = 0;
   proposalWarnings: string[] = [];
   proposalFailures: FailedProposal[] = [];
@@ -205,36 +203,13 @@ export class StagedAllocationComponent implements OnInit {
   }
 
   confirmExistingAllocation(proposal: StagedAllocation): void {
-    if (proposal.status !== 'PROPOSED') return;
-    this.stagedAllocationService.confirmAllocation(proposal.id).subscribe({
-      next: () => {
-        proposal.status = 'CONFIRMED';
-        this.confirmedCount++;
-        this.snackBar.open('Allocation confirmed — student will now see the offer', 'Close', {
-          duration: 3000,
-        });
-      },
-      error: (err) => {
-        console.error('Confirm failed', err);
-        this.snackBar.open('Failed to confirm allocation', 'Close', { duration: 3000 });
-      },
-    });
+    const message = 'Allocation confirmed — student will now see the offer';
+    this.proposalActions.confirm(this, proposal, message, 3000);
   }
 
   rejectExistingAllocation(proposal: StagedAllocation): void {
-    if (proposal.status !== 'PROPOSED') return;
-    this.stagedAllocationService
-      .rejectAllocation(proposal.id, 'Admin rejected from pending proposals')
-      .subscribe({
-        next: () => {
-          proposal.status = 'REJECTED';
-          this.snackBar.open('Allocation rejected', 'Close', { duration: 2000 });
-        },
-        error: (err) => {
-          console.error('Reject failed', err);
-          this.snackBar.open('Failed to reject allocation', 'Close', { duration: 3000 });
-        },
-      });
+    const reason = 'Admin rejected from pending proposals';
+    this.proposalActions.reject(proposal, reason, 'Allocation rejected');
   }
 
   get pendingExistingProposals(): StagedAllocation[] {
@@ -244,13 +219,7 @@ export class StagedAllocationComponent implements OnInit {
   // --- Step 2: Propose Logic ---
 
   generateBatchId(): void {
-    // Format: BATCH-YYYYMMDD-HHMMSS
-    const now = new Date();
-    const timestamp = now
-      .toISOString()
-      .replace(/[-:T.]/g, '')
-      .slice(0, 14);
-    this.batchId = `BATCH-${timestamp}`;
+    this.batchId = newBatchId();
   }
 
   proposeBatch(): void {
@@ -284,38 +253,12 @@ export class StagedAllocationComponent implements OnInit {
   // --- Step 3: Review Logic ---
 
   confirmAllocation(proposal: StagedAllocation): void {
-    if (proposal.status !== 'PROPOSED') return;
-
-    this.stagedAllocationService.confirmAllocation(proposal.id).subscribe({
-      next: () => {
-        // Update local state
-        proposal.status = 'CONFIRMED'; // Optimistic update or use returned object if mapped
-        this.confirmedCount++;
-        this.snackBar.open('Allocation confirmed', 'Close', { duration: 2000 });
-      },
-      error: (err) => {
-        console.error('Confirm failed', err);
-        this.snackBar.open('Failed to confirm allocation', 'Close', { duration: 3000 });
-      },
-    });
+    this.proposalActions.confirm(this, proposal, 'Allocation confirmed', 2000);
   }
 
   rejectAllocation(proposal: StagedAllocation): void {
-    if (proposal.status !== 'PROPOSED') return;
-
-    // Simple rejection for now, maybe add reason later
-    this.stagedAllocationService
-      .rejectAllocation(proposal.id, 'Admin skipped in batch review')
-      .subscribe({
-        next: () => {
-          proposal.status = 'REJECTED';
-          this.snackBar.open('Allocation skipped', 'Close', { duration: 2000 });
-        },
-        error: (err) => {
-          console.error('Reject failed', err);
-          this.snackBar.open('Failed to reject allocation', 'Close', { duration: 3000 });
-        },
-      });
+    const reason = 'Admin skipped in batch review';
+    this.proposalActions.reject(proposal, reason, 'Allocation skipped');
   }
 
   // ── UI helpers ──────────────────────────────────────────────
@@ -328,12 +271,7 @@ export class StagedAllocationComponent implements OnInit {
     return initialsOf(app.studentName);
   }
 
-  getScoreRingStyle(score: number): { [key: string]: string } {
-    const maxScore = 200;
-    const pct = Math.min(100, Math.round((score / maxScore) * 100));
-    const color = score >= 140 ? '#10b981' : score >= 70 ? '#f59e0b' : '#ef4444';
-    return { '--score-pct': `${pct}`, '--ring-color': color };
-  }
+  readonly getScoreRingStyle = scoreRingStyle;
 
   confirmAllRemaining(): void {
     // Filter proposed only
@@ -341,45 +279,7 @@ export class StagedAllocationComponent implements OnInit {
     if (pending.length === 0) return;
 
     if (this.batchId) {
-      this.stagedAllocationService.confirmBatch(this.batchId).subscribe({
-        next: (res) => {
-          this.confirmedCount += res.successCount;
-          this.confirmErrors = res.errors ?? [];
-          this.snackBar.open(this.batchConfirmMessage(res), 'Close', { duration: 5000 });
-          this.refreshProposalStatuses();
-        },
-        error: () => {
-          this.snackBar.open('Batch confirm failed', 'Close', { duration: 3000 });
-        },
-      });
+      this.proposalActions.confirmBatch(this);
     }
-  }
-
-  private batchConfirmMessage(res: BatchConfirmationResult): string {
-    if (res.failureCount > 0) {
-      return `Confirmed ${res.successCount} of ${res.totalAttempted} allocations, ${res.failureCount} failed`;
-    }
-    return `Confirmed ${res.successCount} allocation${res.successCount === 1 ? '' : 's'}`;
-  }
-
-  /**
-   * Asks the server which rows ended up confirmed. The confirm answer cannot say: its ids are of
-   * the new room allocations, and these rows are staged allocations.
-   */
-  private refreshProposalStatuses(): void {
-    this.stagedAllocationService
-      .getProposals(this.batchId!, undefined, 0, this.proposals.length)
-      .subscribe({
-        next: (page) => {
-          const statusById = new Map(page.content.map((p) => [p.id, p.status]));
-          this.proposals.forEach((p) => (p.status = statusById.get(p.id) ?? p.status));
-        },
-        error: () => {
-          this.confirmErrors = [
-            ...this.confirmErrors,
-            'Could not refresh this list. Reload the page to see which rows were confirmed.',
-          ];
-        },
-      });
   }
 }
