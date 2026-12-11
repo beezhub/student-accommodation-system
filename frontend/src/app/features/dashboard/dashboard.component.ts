@@ -13,47 +13,40 @@ import { Router, RouterModule } from '@angular/router';
 import { AuthService } from '../../core/services/auth.service';
 import { DocumentViewerComponent } from './documents/document-viewer/document-viewer.component';
 import { DocumentService } from '../../core/services/document.service';
-import { StudentService } from '../../core/services/student.service';
-import {
-  RoomAllocationService,
-  RoomAllocationResponse,
-} from '../../core/services/room-allocation.service';
+import { RoomAllocationResponse } from '../../core/services/room-allocation.service';
 import { ApplicationService } from '../../core/services/application.service';
 import { Application } from '../../core/models/application.model';
 import { AllocationStatus } from '../../core/models/status.model';
 import { ErrorHandlingService } from '../../core/services/error-handling.service';
 import { WaitlistService, WaitlistPosition } from '../../core/services/waitlist.service';
 
-// Material imports
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
-import { MatDialog, MatDialogModule } from '@angular/material/dialog';
+import { MatDialogModule } from '@angular/material/dialog';
 import { ModernStatusBadgeComponent } from '../../shared/modern-status-badge/modern-status-badge.component';
-import { AcceptOfferDialogComponent } from './accept-offer-dialog/accept-offer-dialog.component';
-import {
-  DeclineOfferDialogComponent,
-  DeclineOfferDialogData,
-} from './decline-offer-dialog/decline-offer-dialog.component';
-import { DeclineOfferRequest } from '../../core/services/room-allocation.service';
 import { OfferExpiryComponent } from '../../shared/components/offer-expiry/offer-expiry.component';
 import { SkeletonLoaderComponent } from '../../shared/components/skeleton-loader/skeleton-loader.component';
 import { WaitlistStatusComponent } from '../../shared/components/waitlist-status/waitlist-status.component';
 import { User } from '../../core/models/user.model';
 import { DocumentData, DocumentPreview } from '../../core/models/document.model';
-
-/** One row of the Documents card. */
-interface UploadedDocumentRow {
-  name: string;
-  date: string;
-  status: string;
-}
+import { UploadedDocumentRow, documentPreviewOf, documentRowOf } from './dashboard-documents';
+import {
+  JourneyStep,
+  compareByDateDesc,
+  currentApplicationOf,
+  greetingFor,
+  journeyStepsFor,
+  stageIndexOf,
+} from './dashboard-journey';
+import { RoomOfferStore } from './room-offer.store';
 
 @Component({
   selector: 'app-dashboard',
   templateUrl: './dashboard.component.html',
   styleUrls: ['./dashboard.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
+  providers: [RoomOfferStore],
   imports: [
     OpenWindowsBannerComponent,
     ReconfirmPlaceComponent,
@@ -72,51 +65,20 @@ interface UploadedDocumentRow {
   ],
 })
 export class DashboardComponent implements OnInit {
-  /**
-   * The application journey, in order, keyed to statuses the backend actually has.
-   *
-   * <p>The old stepper keyed steps to SUBMITTED and OFFERED, neither of which is a member of the
-   * backend enum, and its order array omitted ALLOCATED and CHANGES_REQUESTED. indexOf returned
-   * -1 for those, so the moment a student accepted an offer the stepper reset to blank dots
-   * (GH-151).
-   *
-   * <p>There is no Offered step: making an offer creates an allocation and never changes the
-   * application status, so an application is never in that state. The Room card already shows an
-   * outstanding offer with its countdown and the accept and decline actions.
-   *
-   * <p>This list is also the ranking used by getCurrentApplication, so the order is stated once.
-   */
-  private static readonly JOURNEY_STAGES: readonly {
-    label: string;
-    statuses: readonly string[];
-  }[] = [
-    { label: 'Submitted', statuses: ['PENDING'] },
-    { label: 'Reviewing', statuses: ['UNDER_REVIEW', 'CHANGES_REQUESTED'] },
-    { label: 'Approved', statuses: ['APPROVED'] },
-    { label: 'Awaiting', statuses: ['AWAITING_ALLOCATION'] },
-    { label: 'Allocated', statuses: ['ALLOCATED'] },
-    { label: 'Checked In', statuses: ['CHECKED_IN'] },
-  ];
-
   private readonly router = inject(Router);
   private readonly authService = inject(AuthService);
   private readonly documentService = inject(DocumentService);
-  private readonly studentService = inject(StudentService);
-  private readonly roomAllocationService = inject(RoomAllocationService);
   private readonly applicationService = inject(ApplicationService);
   private readonly cdr = inject(ChangeDetectorRef);
-  private readonly dialog = inject(MatDialog);
   private readonly errorService = inject(ErrorHandlingService);
   private readonly waitlistService = inject(WaitlistService);
+  private readonly offers = inject(RoomOfferStore);
 
   currentUser: User | null = null;
   selectedDocument: DocumentPreview | null = null;
   currentApplication: Application | null = null;
 
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   isLoadingCurrentApplication = false;
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  processing = false;
   readonly AllocationStatus = AllocationStatus;
 
   applicationHistory: readonly Application[] = [];
@@ -138,6 +100,11 @@ export class DashboardComponent implements OnInit {
   /** Null when the student has no active waiting-list entry (card is hidden). */
   waitlistPosition: WaitlistPosition | null = null;
 
+  /** True while an accept or decline request is in flight. */
+  get processing(): boolean {
+    return this.offers.processing();
+  }
+
   ngOnInit() {
     this.currentUser = this.authService.currentUserValue;
     if (!this.currentUser) {
@@ -154,11 +121,7 @@ export class DashboardComponent implements OnInit {
   loadDocuments(): void {
     this.documentService.getUploadedDocuments().subscribe({
       next: (docs) => {
-        this.uploadedDocuments = docs.map((doc) => ({
-          name: doc.documentName,
-          date: doc.uploadDate,
-          status: doc.documentStatus,
-        }));
+        this.uploadedDocuments = docs.map(documentRowOf);
         this.cdr.markForCheck();
       },
       error: (err) => {
@@ -173,23 +136,11 @@ export class DashboardComponent implements OnInit {
 
   loadRoomAllocation(): void {
     this.isLoadingRoom = true;
-    // First get the student profile to get the student ID
-    this.studentService.getStudentProfile().subscribe({
-      next: (student) => {
-        // Then fetch the active room allocation for this student
-        this.roomAllocationService.getActiveAllocationByStudentId(student.id).subscribe({
-          next: (allocation) => {
-            this.roomAllocation = allocation;
-            this.isLoadingRoom = false;
-            this.cdr.markForCheck();
-          },
-          error: () => {
-            // Student might not have a room allocation yet — expected state
-            this.roomAllocation = null;
-            this.isLoadingRoom = false;
-            this.cdr.markForCheck();
-          },
-        });
+    this.offers.activeAllocation().subscribe({
+      next: (allocation) => {
+        this.roomAllocation = allocation;
+        this.isLoadingRoom = false;
+        this.cdr.markForCheck();
       },
       error: (err) => {
         console.error('Failed to fetch student profile:', err);
@@ -205,82 +156,23 @@ export class DashboardComponent implements OnInit {
   acceptOffer(): void {
     if (!this.roomAllocation) return;
 
-    const dialogRef = this.dialog.open(AcceptOfferDialogComponent, {
-      width: '400px',
-      data: { allocation: this.roomAllocation },
-    });
-
-    dialogRef.afterClosed().subscribe((result) => {
-      if (result) {
-        this.processing = true;
-        this.roomAllocationService
-          .acceptOffer(this.roomAllocation!.id, this.toLocalIsoDateTime(result))
-          .subscribe({
-            next: (updatedAlloc) => {
-              this.roomAllocation = updatedAlloc;
-              this.processing = false;
-              this.cdr.markForCheck();
-            },
-            error: (err) => {
-              console.error('Failed to accept offer', err);
-              this.errorService.showErrorSnackbar(this.errorService.parseError(err));
-              this.processing = false;
-              this.cdr.markForCheck();
-            },
-          });
-      }
+    this.offers.accept(this.roomAllocation).subscribe((updated) => {
+      this.roomAllocation = updated;
+      this.cdr.markForCheck();
     });
   }
 
   declineOffer(): void {
     if (!this.roomAllocation || !this.currentApplication) return;
 
-    // The backend sends the decline count on the allocation itself. It used to be derived from
-    // the allocation search endpoint, which students may not call: the 403 aborted the flow and
-    // the dialog never opened.
-    const dialogData: DeclineOfferDialogData = {
-      previousDeclineCount: this.roomAllocation.previousDeclineCount ?? 0,
-      roomNumber: this.roomAllocation.roomNumber,
-      buildingName: this.roomAllocation.buildingName,
-    };
-
-    const dialogRef = this.dialog.open(DeclineOfferDialogComponent, {
-      width: '500px',
-      data: dialogData,
-      disableClose: false,
-    });
-
-    dialogRef.afterClosed().subscribe((request: DeclineOfferRequest | undefined) => {
-      if (request && this.roomAllocation) {
-        this.processing = true;
-        this.roomAllocationService.declineOffer(this.roomAllocation.id, request).subscribe({
-          next: (updatedAlloc) => {
-            this.roomAllocation = updatedAlloc;
-            this.processing = false;
-            // Reload application to get updated status
-            this.loadApplicationHistory();
-            this.cdr.markForCheck();
-          },
-          error: (err) => {
-            console.error('Failed to decline offer', err);
-            this.processing = false;
-
-            // Handle max decline error (403)
-            if (err.status === 403) {
-              this.errorService.showErrorSnackbar(
-                'Your application has been closed due to reaching the maximum number of declines.'
-              );
-              this.loadApplicationHistory();
-            } else {
-              this.errorService.showErrorSnackbar(
-                'Failed to decline offer. Please try again or contact support.'
-              );
-            }
-
-            this.cdr.markForCheck();
-          },
-        });
+    this.offers.decline(this.roomAllocation).subscribe((updated) => {
+      // Null when the application was closed for reaching the maximum number of declines.
+      if (updated) {
+        this.roomAllocation = updated;
       }
+      // Reload application to get updated status
+      this.loadApplicationHistory();
+      this.cdr.markForCheck();
     });
   }
 
@@ -291,7 +183,7 @@ export class DashboardComponent implements OnInit {
       next: (applications) => {
         // Sort by createdAt descending (newest first)
         // Fallback to applicationDate if createdAt is not available
-        this.applicationHistory = applications.sort((a, b) => this.compareByDateDesc(a, b));
+        this.applicationHistory = applications.sort(compareByDateDesc);
 
         // Set current application
         this.currentApplication = this.getCurrentApplication(applications);
@@ -344,77 +236,13 @@ export class DashboardComponent implements OnInit {
     this.cdr.markForCheck();
   }
 
-  /** Position in {@link JOURNEY_STAGES}, or -1 for a status that is off the happy path. */
-  private stageIndexOf(status: string | undefined): number {
-    const s = status?.toUpperCase() ?? '';
-    return DashboardComponent.JOURNEY_STAGES.findIndex((stage) => stage.statuses.includes(s));
-  }
-
-  private compareByDateDesc(a: Application, b: Application): number {
-    const at = a.createdAt
-      ? new Date(a.createdAt).getTime()
-      : a.applicationDate
-      ? new Date(a.applicationDate).getTime()
-      : 0;
-    const bt = b.createdAt
-      ? new Date(b.createdAt).getTime()
-      : b.applicationDate
-      ? new Date(b.applicationDate).getTime()
-      : 0;
-    return bt - at;
-  }
-
-  /**
-   * The furthest-progressed application wins, most recent breaking a tie.
-   *
-   * <p>Students sit at the platform tenant, so the tenant filter does not apply and this list
-   * spans every company the student has applied to. The old rule put PENDING first, so a stale
-   * application with one company outranked a live allocation with another and the Application
-   * card contradicted the Room card beside it (GH-151).
-   *
-   * <p>Ranking comes from JOURNEY_STAGES rather than a second list. Note this deliberately
-   * includes CHECKED_IN, unlike the backend duplicate-application check: that omits CHECKED_IN so
-   * a checked-in student can apply for the next year, which is a write-side rule and has no
-   * bearing on which application to show.
-   */
+  /** The furthest-progressed application; see {@link currentApplicationOf}. */
   getCurrentApplication(applications: Application[]): Application | null {
-    if (!applications || applications.length === 0) return null;
-
-    const sorted = [...applications].sort((a, b) => this.compareByDateDesc(a, b));
-    const onTrack = sorted.filter((app) => this.stageIndexOf(app.status) >= 0);
-    if (onTrack.length === 0) {
-      return sorted[0];
-    }
-    return onTrack.sort(
-      (a, b) =>
-        this.stageIndexOf(b.status) - this.stageIndexOf(a.status) || this.compareByDateDesc(a, b)
-    )[0];
-  }
-
-  /**
-   * The picker builds a Date at local midnight, and toISOString converts to UTC, so east of
-   * Greenwich the backend received the previous day and rejected the student's own "today"
-   * (GH-151). The backend field is a LocalDateTime, so it wants a wall-clock string with no
-   * offset.
-   *
-   * <p>End of day rather than noon: the backend accepts (now - 1 hour) .. (now + 7 days), both
-   * server-local. A noon stamp on today is rejected every afternoon once now - 1 hour passes
-   * 12:00. 23:59 on the first selectable day is always after the lower bound, and 23:59 on the
-   * last one is always before the upper bound.
-   *
-   * <p>Residual: the client compares its own wall clock against the server's. A server in a
-   * different zone still has a late-evening edge, which only an integration test could settle.
-   */
-  private toLocalIsoDateTime(d: Date): string {
-    const p = (n: number) => String(n).padStart(2, '0');
-    return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T23:59:00`;
+    return currentApplicationOf(applications);
   }
 
   get timeOfDay(): string {
-    const hour = new Date().getHours();
-    if (hour < 12) return 'Good morning';
-    if (hour < 17) return 'Good afternoon';
-    return 'Good evening';
+    return greetingFor(new Date().getHours());
   }
 
   get showResponseTimeMessage(): boolean {
@@ -424,18 +252,13 @@ export class DashboardComponent implements OnInit {
     return (status === 'PENDING' || status === 'UNDER_REVIEW') && !!this.responseTimeMessage;
   }
 
-  get journeySteps(): { label: string; done: boolean; active: boolean }[] {
-    const idx = this.stageIndexOf(this.currentApplication?.status);
-    return DashboardComponent.JOURNEY_STAGES.map((stage, i) => ({
-      label: stage.label,
-      done: idx >= 0 && i < idx,
-      active: i === idx,
-    }));
+  get journeySteps(): JourneyStep[] {
+    return journeyStepsFor(this.currentApplication?.status);
   }
 
   /** The track describes the happy path; REJECTED, EXPIRED and CANCELLED are off it. */
   get showJourney(): boolean {
-    return this.stageIndexOf(this.currentApplication?.status) >= 0;
+    return stageIndexOf(this.currentApplication?.status) >= 0;
   }
 
   logout() {
@@ -444,15 +267,7 @@ export class DashboardComponent implements OnInit {
   }
 
   viewDocument(document: DocumentData) {
-    // The DTO field is documentName; the viewer reads `name`. Passing the DTO straight through
-    // left the viewer with no name at all (GH-158).
-    this.selectedDocument = {
-      id: document.id,
-      name: document.documentName,
-      type: document.documentTypeName,
-      uploadDate: document.uploadDate,
-      status: document.documentStatus,
-    };
+    this.selectedDocument = documentPreviewOf(document);
   }
 
   closeViewer() {
