@@ -162,8 +162,8 @@ describe('ApplicationSubmissionComponent', () => {
       component.ngOnInit();
 
       expect(component.hasAllRequiredDocs).toBeFalse();
-      expect(component.missingRequiredDocs.map((d) => d.name)).toEqual(['Proof of Registration']);
-      expect(component.isLoadingDocReadiness).toBeFalse();
+      expect(component.docs.missing().map((d) => d.name)).toEqual(['Proof of Registration']);
+      expect(component.docs.loading()).toBeFalse();
     });
 
     it('ngOnInit_documentListFails_doesNotBlockTheForm', () => {
@@ -171,7 +171,7 @@ describe('ApplicationSubmissionComponent', () => {
 
       component.ngOnInit();
 
-      expect(component.isLoadingDocReadiness).toBeFalse();
+      expect(component.docs.loading()).toBeFalse();
       expect(component.loadError).toBeNull();
     });
 
@@ -283,12 +283,12 @@ describe('ApplicationSubmissionComponent', () => {
       component.onBuildingSelectionChanged([5]);
 
       expect(component.applicationForm.value.preferredBuildingIds).toEqual([5]);
-      expect(component.selectedTenantId).toBe(3);
+      expect(component.docs.tenantId).toBe(3);
       expect(documentTypeService.getRequiredDocumentTypes).toHaveBeenCalledWith(3);
     });
 
     it('onBuildingSelectionChanged_sameCompany_doesNotReload', () => {
-      component.selectedTenantId = 3;
+      component.docs.tenantId = 3;
 
       component.onBuildingSelectionChanged([5]);
 
@@ -312,11 +312,11 @@ describe('ApplicationSubmissionComponent', () => {
     });
 
     it('onBuildingSelectionChanged_cleared_goesBackToTheDefaultDocuments', () => {
-      component.selectedTenantId = 3;
+      component.docs.tenantId = 3;
 
       component.onBuildingSelectionChanged([]);
 
-      expect(component.selectedTenantId).toBeNull();
+      expect(component.docs.tenantId).toBeNull();
       expect(documentTypeService.getRequiredDocumentTypes).toHaveBeenCalledWith(undefined);
     });
   });
