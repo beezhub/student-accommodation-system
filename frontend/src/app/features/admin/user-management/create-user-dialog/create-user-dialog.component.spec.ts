@@ -11,7 +11,7 @@ import { AuthService } from '../../../../core/services/auth.service';
 import { TenantService } from '../../../../core/services/tenant.service';
 
 /**
- * GH-146: the backend now requires a real institution tenant for TENANT_ADMIN and BUILDING_STAFF,
+ * GH-146: the backend requires a real institution tenant for a TENANT_ADMIN given a company,
  * and requires the platform tenant for PLATFORM_ADMIN. Tenant 0 is the sentinel that disables the
  * tenant filter, so offering it for a tenant-scoped role is the privilege escalation itself.
  */
@@ -94,12 +94,12 @@ describe('CreateUserDialogComponent tenant scoping', () => {
 
   it('availableRoles_excludesTheDeprecatedAdminRole', () => {
     // The backend mapper rejects ADMIN outright, so it failed every time it was chosen.
-    expect(build().availableRoles).toEqual([
-      'PLATFORM_ADMIN',
-      'PLATFORM_STAFF',
-      'TENANT_ADMIN',
-      'BUILDING_STAFF',
-    ]);
+    expect(build().availableRoles).toEqual(['PLATFORM_ADMIN', 'PLATFORM_STAFF', 'TENANT_ADMIN']);
+  });
+
+  /** #414: no endpoint grants BUILDING_STAFF anything, and the backend refuses to create one. */
+  it('availableRoles_doesNotOfferBuildingStaff', () => {
+    expect(build().availableRoles).not.toContain('BUILDING_STAFF');
   });
 
   it('defaultRole_isOneTheBackendAccepts', () => {
@@ -177,20 +177,6 @@ describe('CreateUserDialogComponent tenant scoping', () => {
     component.createUserForm.get('userRole')?.setValue('PLATFORM_ADMIN');
 
     expect(component.createUserForm.valid).toBeTrue();
-  });
-
-  it('tenantScopedRole_requiresATenant', () => {
-    const component = build();
-    component.createUserForm.patchValue({
-      firstName: 'Ada',
-      lastName: 'Lovelace',
-      email: 'ada@example.com',
-      password: 'Correct-Horse9',
-    });
-
-    component.createUserForm.get('userRole')?.setValue('BUILDING_STAFF');
-
-    expect(component.createUserForm.valid).toBeFalse();
   });
 
   /**

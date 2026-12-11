@@ -3,23 +3,32 @@ package com.beezhub.student_accommodation.service.tenant;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.beezhub.student_accommodation.AbstractJpaTest;
+import com.beezhub.student_accommodation.model.entity.ActivityLog;
 import com.beezhub.student_accommodation.model.entity.AppUser;
 import com.beezhub.student_accommodation.model.entity.Application;
 import com.beezhub.student_accommodation.model.entity.Building;
+import com.beezhub.student_accommodation.model.entity.BuildingImage;
 import com.beezhub.student_accommodation.model.entity.Room;
 import com.beezhub.student_accommodation.model.entity.RoomAllocation;
+import com.beezhub.student_accommodation.model.entity.StagedAllocation;
 import com.beezhub.student_accommodation.model.entity.Student;
 import com.beezhub.student_accommodation.model.entity.SystemSetting;
+import com.beezhub.student_accommodation.model.entity.UserNotification;
 import com.beezhub.student_accommodation.model.enums.AllocationStatus;
 import com.beezhub.student_accommodation.model.enums.ApplicationStatus;
+import com.beezhub.student_accommodation.model.enums.StagedAllocationStatus;
 import com.beezhub.student_accommodation.model.enums.UserRole;
+import com.beezhub.student_accommodation.repository.ActivityLogRepository;
 import com.beezhub.student_accommodation.repository.AppUserRepository;
 import com.beezhub.student_accommodation.repository.ApplicationRepository;
+import com.beezhub.student_accommodation.repository.BuildingImageRepository;
 import com.beezhub.student_accommodation.repository.BuildingRepository;
 import com.beezhub.student_accommodation.repository.RoomAllocationRepository;
 import com.beezhub.student_accommodation.repository.RoomRepository;
+import com.beezhub.student_accommodation.repository.StagedAllocationRepository;
 import com.beezhub.student_accommodation.repository.StudentRepository;
 import com.beezhub.student_accommodation.repository.SystemSettingRepository;
+import com.beezhub.student_accommodation.repository.UserNotificationRepository;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import java.time.LocalDate;
@@ -39,6 +48,9 @@ import org.springframework.beans.factory.annotation.Autowired;
  *
  * <p>This covers Room, Application, RoomAllocation and SystemSetting, and pins down the one thing
  * about the filter that is easiest to get wrong: it does not apply to {@code findById}.
+ *
+ * <p>GH-586 adds BuildingImage, StagedAllocation, UserNotification and ActivityLog, which carried
+ * the filter with no test proving it hides another tenant's rows.
  */
 class TenantFilterCoverageTest extends AbstractJpaTest {
 
@@ -54,6 +66,10 @@ class TenantFilterCoverageTest extends AbstractJpaTest {
     @Autowired private SystemSettingRepository systemSettingRepository;
     @Autowired private StudentRepository studentRepository;
     @Autowired private AppUserRepository appUserRepository;
+    @Autowired private BuildingImageRepository buildingImageRepository;
+    @Autowired private StagedAllocationRepository stagedAllocationRepository;
+    @Autowired private UserNotificationRepository userNotificationRepository;
+    @Autowired private ActivityLogRepository activityLogRepository;
 
     private int seq;
 
@@ -121,6 +137,70 @@ class TenantFilterCoverageTest extends AbstractJpaTest {
         assertThat(systemSettingRepository.findAll())
                 .extracting(SystemSetting::getSettingValue)
                 .containsExactly("7");
+    }
+
+    @Test
+    void buildingImages_areScopedToTheTenantInContext() {
+        buildingImage(TENANT_A, "a.jpg");
+        buildingImage(TENANT_B, "b.jpg");
+
+        enableFilterFor(TENANT_A);
+        assertThat(buildingImageRepository.findAll())
+                .extracting(BuildingImage::getFileName)
+                .containsExactly("a.jpg");
+
+        enableFilterFor(TENANT_B);
+        assertThat(buildingImageRepository.findAll())
+                .extracting(BuildingImage::getFileName)
+                .containsExactly("b.jpg");
+    }
+
+    @Test
+    void stagedAllocations_areScopedToTheTenantInContext() {
+        stagedAllocation(TENANT_A, "batch-a");
+        stagedAllocation(TENANT_B, "batch-b");
+
+        enableFilterFor(TENANT_A);
+        assertThat(stagedAllocationRepository.findAll())
+                .extracting(StagedAllocation::getBatchId)
+                .containsExactly("batch-a");
+
+        enableFilterFor(TENANT_B);
+        assertThat(stagedAllocationRepository.findAll())
+                .extracting(StagedAllocation::getBatchId)
+                .containsExactly("batch-b");
+    }
+
+    @Test
+    void userNotifications_areScopedToTheTenantInContext() {
+        notification(TENANT_A, "For A");
+        notification(TENANT_B, "For B");
+
+        enableFilterFor(TENANT_A);
+        assertThat(userNotificationRepository.findAll())
+                .extracting(UserNotification::getTitle)
+                .containsExactly("For A");
+
+        enableFilterFor(TENANT_B);
+        assertThat(userNotificationRepository.findAll())
+                .extracting(UserNotification::getTitle)
+                .containsExactly("For B");
+    }
+
+    @Test
+    void activityLogs_areScopedToTheTenantInContext() {
+        activityLog(TENANT_A, "Done in A");
+        activityLog(TENANT_B, "Done in B");
+
+        enableFilterFor(TENANT_A);
+        assertThat(activityLogRepository.findAll())
+                .extracting(ActivityLog::getDescription)
+                .containsExactly("Done in A");
+
+        enableFilterFor(TENANT_B);
+        assertThat(activityLogRepository.findAll())
+                .extracting(ActivityLog::getDescription)
+                .containsExactly("Done in B");
     }
 
     /**
@@ -247,6 +327,49 @@ class TenantFilterCoverageTest extends AbstractJpaTest {
         allocation.setStatus(AllocationStatus.ACTIVE);
         allocation.setAllocationDate(LocalDateTime.now());
         return roomAllocationRepository.saveAndFlush(allocation);
+    }
+
+    private void buildingImage(Long tenantId, String fileName) {
+        BuildingImage image = new BuildingImage();
+        image.setBuilding(building(tenantId));
+        image.setFileName(fileName);
+        image.setObjectPath("buildings/" + (++seq) + "/" + fileName);
+        image.setTenantId(tenantId);
+        buildingImageRepository.saveAndFlush(image);
+    }
+
+    private void stagedAllocation(Long tenantId, String batchId) {
+        StagedAllocation staged = StagedAllocation.builder()
+                .student(student())
+                .room(room(tenantId, "S" + (++seq)))
+                .status(StagedAllocationStatus.PROPOSED)
+                .batchId(batchId)
+                .tenantId(tenantId)
+                .build();
+        stagedAllocationRepository.saveAndFlush(staged);
+    }
+
+    private void notification(Long tenantId, String title) {
+        UserNotification notification = UserNotification.builder()
+                .user(student().getAppUser())
+                .type("APPLICATION_APPROVED")
+                .title(title)
+                .message("Tenant filter test")
+                .isRead(false)
+                .tenantId(tenantId)
+                .build();
+        userNotificationRepository.saveAndFlush(notification);
+    }
+
+    private void activityLog(Long tenantId, String description) {
+        ActivityLog log = ActivityLog.builder()
+                .user(student().getAppUser())
+                .action("UPDATE")
+                .entityType("ROOM")
+                .description(description)
+                .tenantId(tenantId)
+                .build();
+        activityLogRepository.saveAndFlush(log);
     }
 
     private void setting(Long tenantId, String key, String value) {
