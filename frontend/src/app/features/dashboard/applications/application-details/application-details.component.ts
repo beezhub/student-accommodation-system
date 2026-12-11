@@ -35,6 +35,13 @@ import { MatInputModule } from '@angular/material/input';
 // Shared Components
 import { ModernStatusBadgeComponent } from '../../../../shared/modern-status-badge/modern-status-badge.component';
 import { User } from '../../../../core/models/user.model';
+import {
+  TimelineEvent,
+  statusClassFor,
+  timelineFor,
+  timelineIconFor,
+  toApplicationResponse,
+} from './application-details.util';
 
 @Component({
   selector: 'app-application-details',
@@ -83,12 +90,7 @@ export class ApplicationDetailsComponent implements OnInit {
   isAdmin = false;
   isResubmitting = false;
 
-  timeline: Array<{
-    date: string;
-    status: string;
-    description: string;
-    icon: string;
-  }> = [];
+  timeline: TimelineEvent[] = [];
 
   // Table columns definition for the documents table
   readonly displayedColumns: string[] = ['name', 'status', 'date', 'actions'];
@@ -129,26 +131,7 @@ export class ApplicationDetailsComponent implements OnInit {
 
     this.applicationService.getApplicationFullDetails(this.applicationId).subscribe({
       next: (fullDetails) => {
-        // Map ApplicationFullDetails to ApplicationResponse structure for compatibility
-        this.application = {
-          id: fullDetails.id,
-          applicationCode: fullDetails.applicationCode,
-          applicationDate: fullDetails.applicationDate,
-          status: fullDetails.status,
-          remarks: fullDetails.remarks,
-          studentId: fullDetails.studentProfile.id,
-          studentName: `${fullDetails.studentProfile.firstName} ${fullDetails.studentProfile.lastName}`,
-          studentEmail: fullDetails.studentProfile.email,
-          // Optional fields
-          preferredBuildingName: fullDetails.preferredBuildingName,
-          preferredBuildings: fullDetails.preferredBuildings,
-          requiresAccessibility: fullDetails.requiresAccessibility,
-          specialRequirements: fullDetails.specialRequirements,
-          courseName: fullDetails.courseName,
-          allocationScore: 0,
-          createdAt: fullDetails.createdAt,
-          updatedAt: fullDetails.updatedAt,
-        } as ApplicationResponse;
+        this.application = toApplicationResponse(fullDetails);
 
         this.buildTimeline();
         this.isLoading = false;
@@ -166,79 +149,11 @@ export class ApplicationDetailsComponent implements OnInit {
   buildTimeline(): void {
     if (!this.application) return;
 
-    this.timeline = [];
-
-    // Application submitted
-    this.timeline.push({
-      date: this.application.applicationDate,
-      status: 'Application Submitted',
-      description: 'Your application has been received and is being processed',
-      icon: 'send',
-    });
-
-    // Status-based timeline events
-    if (this.application.status === 'APPROVED') {
-      this.timeline.push({
-        date: this.application.updatedAt || this.application.applicationDate,
-        status: 'Application Approved',
-        description: 'Your application has been approved',
-        icon: 'check_circle',
-      });
-    } else if (this.application.status === 'REJECTED') {
-      this.timeline.push({
-        date: this.application.updatedAt || this.application.applicationDate,
-        status: 'Application Rejected',
-        description: this.application.remarks || 'Your application has been rejected',
-        icon: 'cancel',
-      });
-    } else if (this.application.status === 'PENDING') {
-      this.timeline.push({
-        date: new Date().toISOString(),
-        status: 'Under Review',
-        description: 'Application is being reviewed by the housing team',
-        icon: 'hourglass_empty',
-      });
-    } else if (this.application.status === 'UNDER_REVIEW') {
-      this.timeline.push({
-        date: this.application.updatedAt || this.application.applicationDate,
-        status: 'Under Review',
-        description: 'Application is being reviewed by the housing team',
-        icon: 'hourglass_empty',
-      });
-    } else if (this.application.status === 'CHANGES_REQUESTED') {
-      this.timeline.push({
-        date: this.application.updatedAt || this.application.applicationDate,
-        status: 'Changes Requested',
-        description:
-          this.application.remarks || 'Changes are needed before the review can continue',
-        icon: 'edit_note',
-      });
-    } else if (this.application.status === 'ALLOCATED') {
-      this.timeline.push({
-        date: this.application.updatedAt || this.application.applicationDate,
-        status: 'Room Allocated',
-        description: `Room allocation complete. Building: ${
-          this.application.preferredBuildingName || 'Assigned Building'
-        }`,
-        icon: 'home',
-      });
-    }
+    this.timeline = timelineFor(this.application);
   }
 
   getStatusClass(status: string): string {
-    switch (status.toUpperCase()) {
-      case 'VERIFIED':
-      case 'APPROVED':
-      case 'ALLOCATED':
-        return 'status-success';
-      case 'PENDING':
-      case 'UNDER REVIEW':
-        return 'status-warning';
-      case 'REJECTED':
-        return 'status-danger';
-      default:
-        return 'status-default';
-    }
+    return statusClassFor(status);
   }
 
   get canResubmit(): boolean {
@@ -334,14 +249,7 @@ export class ApplicationDetailsComponent implements OnInit {
   }
 
   getTimelineIcon(status: string): string {
-    const statusLower = status.toLowerCase();
-    if (statusLower.includes('submitted')) return 'send';
-    if (statusLower.includes('verified')) return 'fact_check';
-    if (statusLower.includes('review')) return 'hourglass_empty';
-    if (statusLower.includes('approved')) return 'check_circle';
-    if (statusLower.includes('rejected')) return 'cancel';
-    if (statusLower.includes('allocated')) return 'home';
-    return 'info';
+    return timelineIconFor(status);
   }
 
   goBack() {
