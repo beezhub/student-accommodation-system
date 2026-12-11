@@ -57,11 +57,12 @@ public interface AppUserMapper {
         return UserRole.enumRoleOf(role);
     }
 
-    // Validate only PLATFORM_ADMIN, BUILDING_STAFF for admin-created users
+    // Students sign up themselves, and ADMIN is deprecated. UserManagementService refuses
+    // BUILDING_STAFF before this is reached (#414).
     default UserRole mapAdminRole(String role) {
         UserRole userRole = UserRole.enumRoleOf(role);
         if (userRole == UserRole.STUDENT || userRole == UserRole.ADMIN) {
-            throw new IllegalArgumentException("Can only create PLATFORM_ADMIN or BUILDING_STAFF users through this endpoint");
+            throw new IllegalArgumentException("Students and the deprecated ADMIN role cannot be created through this endpoint");
         }
         return userRole;
     }

@@ -115,10 +115,12 @@ export class AuthService {
     this.notificationService.stopNotifications();
 
     // Tell the backend to blacklist this token, otherwise a stolen copy stays valid for the
-    // rest of its lifetime. Local state is cleared either way, so a failed call cannot strand
-    // the user in a half-logged-out state.
-    const hadToken = !!this.tokenStorage.getToken();
-    if (hadToken) {
+    // rest of its lifetime. Only a valid token is sent. An expired one cannot authenticate
+    // anything, so there is nothing to blacklist, and posting it went through
+    // tokenExpiryInterceptor, which saw the expired token and called logout() again until the
+    // stack overflowed (GH-599). Local state is cleared either way, so a failed call cannot
+    // strand the user in a half-logged-out state.
+    if (this.tokenStorage.isTokenValid()) {
       this.http
         .post(`${this.apiUrl}/logout`, {}, { headers: { 'X-Silent-Error': 'true' } })
         .subscribe({
