@@ -2,242 +2,227 @@
 
 | Field | Value |
 |-------|-------|
-| **Range** | `fdf90c90..origin/develop` (`92d51649`) |
-| **Previous release** | `main` at `12f16061` (#574, 16 November 2026), whose tree equals `develop` at `fdf90c90` (`fix(infra): count ECR builds by tag, not every manifest (#563)`) |
-| **PROD today** | `92d27435` (#558), from Deploy PROD run 8 on 15 November. #561 and #574 are on NONPROD but not on PROD. Read [PROD is one release behind](#prod-is-one-release-behind) first. |
-| **Pull requests** | 1 (see [Included pull requests](#included-pull-requests)) |
-| **Flyway migrations** | None. The latest stays `V2026_11_15_1000`. |
-| **UAT plan** | No separate plan. The release checks are in [After deploy](#after-deploy); the academic year cases are in [`test-cases/11-REF.md`](../../test-cases/11-REF.md). |
+| **Range** | `499f5bf3..b2a250b4` (`main` to `origin/develop`) |
+| **Previous release** | `main` at `499f5bf3` (#579, 20 November 2026). Its notes are [`RELEASE_NOTES_2026-11-20.md`](RELEASE_NOTES_2026-11-20.md). |
+| **PROD today** | `499f5bf3`, from Deploy PROD run 11 on 20 November. PROD runs exactly what is on `main`. |
+| **Pull requests** | 15 (see [Included pull requests](#included-pull-requests)) |
+| **Flyway migrations** | 2, both adding nullable columns to `app_user`. The latest becomes `V2026_11_30_1100`. |
+| **UAT plan** | The release checks are in [After deploy](#after-deploy), with TC-ONB-022 in [`test-cases/02-ONB.md`](../../test-cases/02-ONB.md) and TC-APP-064 in [`test-cases/03-APP.md`](../../test-cases/03-APP.md). |
 
 ## Summary
 
-Platform admins and platform staff can assign an academic year the platform created to a company.
-The company gets its own copy of the year, with the same name, dates, institution and intakes, and
-can change it like any year it created. The platform year stays as it is, so it can go to several
-companies.
+Students can now read the privacy policy and terms of service they accept at signup, and the
+account records when they accepted the policy and which version. A student account nobody has
+signed in to for 5 years is deleted, as the policy says, and every sign-in is now recorded so that
+rule can work.
 
-This closes a gap the 11 November release left. Since #509 a company takes applications only for
-its own academic years, and a platform admin could not create a year for a specific company
-(#508). A platform admin can now set up a company's calendar by assigning a platform year to it.
+Two ways students got stuck applying are fixed: the signup wizard now asks which intake to apply
+for when a company has more than one open, and the new application form lists missing profile
+details before the student fills it in.
 
-The platform's academic year list now shows who owns each year, since it mixes every company's
-years and a year and its copy looked the same.
+Company admins get a welcome email when they can first sign in. Building Staff accounts can no
+longer be created, since the role has no admin access yet.
 
-There are no migrations, settings, environment variables, jobs or emails in this release. On its
-own, it rolls back with a plain redeploy.
+The rest is fixes and hardening: notification streams no longer count as 500s (the cause of the
+critical 5xx alert), the tenant filter warning only fires on real unfiltered reads, signing out
+with an expired session no longer freezes the tab, notifications stop polling after the session
+ends, and PROD deploys remove old images so the disk stops filling up.
 
-## New for platform admins and platform staff
-
-- **Assign to a company.** On `/admin/academic-years`, each platform year has a building icon,
-  "Assign to a company", next to edit and delete. It opens a list of active companies. The company
-  gets its own copy of the year and its intakes, with the same dates and application windows. The
-  page confirms with "2027 assigned to Acme Residences. They can now change their copy." (#576)
-- **The platform year does not change.** It can be assigned to several companies, and
-  applications already filed under it keep pointing at it. (#576)
-- **The company's rules apply to the copy.** A name the company already uses for that institution,
-  or dates that overlap one of its years for that institution, are refused, and the dialog shows
-  the reason. Assigning the same year twice to one company is therefore refused the second time.
-  (#576)
-- **Owner label.** Each year in the list shows "Platform" or the name of the company that owns it.
-  (#576)
-
-## New for company admins
-
-- A year assigned to your company appears in your list like a year you created. You can edit it,
-  add or change intakes, close applications, copy it and, while it has no applications, delete it.
-  Changes you make do not reach the platform year, and later changes to the platform year do not
-  reach your copy. (#576)
-- You are not told when a year is assigned to your company. Nothing else changes on your screen:
-  company admins see no owner labels and cannot assign. (#576)
+The release has two migrations, a new nightly job, a new email and one API change for signup
+clients. Read [Before deploy](#before-deploy) first: the policy promises document deletion that is
+switched off on PROD unless a setting is changed.
 
 ## New for students
 
-Nothing changes directly. Once a company has a year, its intakes' application windows decide when
-students can apply to that company, as for a year the company created.
+- **Privacy policy and terms of service.** `/privacy` and `/terms` are public pages, readable
+  before signing up. Both signup links open them in a new tab without ticking the agreement box,
+  and both are in the account menu after sign-in. (#562)
+- **Consent is recorded.** Signup cannot be completed without the tick, and the account stores when
+  the privacy policy was accepted and its version, `2026-11-30`. Accounts created before this
+  release have no record. (#562)
+- **Choosing an intake in the signup wizard.** When a company has more than one open intake, the
+  wizard asks which one; with one, it is chosen without asking. **Continue to Review** stays
+  disabled until a building is picked and every company is ready. Before, the application was
+  refused with a 409 and the student could not continue. (#595)
+- **Missing profile details first.** `/applications/new` lists the profile details the application
+  needs (student number, phone, date of birth, gender, emergency contact name and phone) in place of
+  the form. "Complete profile" opens the profile ready to edit and returns to the form after saving.
+  (#596)
+- **Unused accounts are deleted.** A student account with no sign-in for 5 years is deleted with
+  everything in it, the same as Delete Account. A student with an application in progress or a
+  room offered, accepted or occupied is kept. Nothing can qualify before 2031. (#585)
+- **Signing out after the session expired works.** The tab no longer freezes, and it stops polling
+  for notifications from the login page. (#598, #602)
+
+## New for company admins
+
+- **Welcome email.** "Your Admin Account Is Ready" is sent when a company admin is added to a
+  company, or created with one in user management. It names the company, the email to sign in
+  with and the sign-in link, and says whether they will choose a password at first sign-in. It
+  contains no password. A company admin created without a company gets nothing until a company
+  adds them. (#568)
+
+## New for platform admins and platform staff
+
+- **Building Staff is no longer offered** when creating a user, and the backend refuses it with
+  "Building staff accounts cannot be created yet: the role has no admin access". The role could
+  sign in but every admin page failed. Existing Building Staff accounts are untouched. The create
+  user dialog now opens on Tenant Admin, with the company optional. (#600)
+- The welcome email above goes out when a platform admin adds an admin to a company, or creates
+  a Tenant Admin with a company. (#568)
 
 ## Fixes and security hardening
 
-None in this release.
+| PR | Fix |
+|----|-----|
+| #589 | A notification stream ending was sent through the security filters again as an `ASYNC` dispatch, refused, logged as `Access Denied` and counted as a 500. That was all 118 of PROD's 5xx in the 14 days to 10 December, and what set off the critical 5xx alert. The `ASYNC` dispatch is now permitted; a request without a token is still refused. |
+| #603 | `action=tenantFilterNotApplied` fired on ordinary tenant admin requests (262 of 269 on PROD). It now fires only when a tenant-scoped list or count is read with a tenant in context and no transaction, and names the repository method and the caller. |
+| #598 | Notification polling kept running after the session ended (962 403s on PROD in 14 days). It stops once the token is gone, and on a 401. |
+| #602 | Signing out with an expired token looped until the browser ran out of stack. An expired token is no longer sent to `/api/auth/logout`. |
+| #601 | Tests now prove the tenant filter hides another company's building images, staged allocations, in-app notifications and activity log rows. Test only. |
+| #582 | The frontend lockfile clears all 5 critical and 45 high npm advisories (Angular 21.2.26, Material 21.2.14). 23 moderate ones in the Angular CLI and dev server need Angular 22. |
+| #583, #597 | A component under the 300-line limit, and the README CI badge. No behaviour change. |
 
 ## Operations and deployment
 
-### PROD is one release behind
-
-The last Deploy PROD run (run 8, 15 November) deployed `92d27435`, the #558 release. No Deploy PROD
-run has deployed what reached `main` after it, so the PROD images do not have:
-
-| PR | What it does |
-|----|--------------|
-| #561 (hotfix) | fix(waitlist): stop the dashboard showing a false waiting-list error |
-| #564 | fix(allocation): scope the waiting-list rescore to the admin's tenant |
-| #565 | fix(documents): let students upload a company's own required type |
-| #566 | refactor(email): remove the unused welcome and password-reset templates |
-| #567 | fix(documents): send each expiry reminder at most once a day |
-| #570 | refactor(frontend): split the allocate dialog into field components |
-
-The rest of #574 does not change the images: #563 is Terraform, applied by hand; #569 changes a
-test only; and #572 adds the Restart PROD workflow, which works from `main` already.
-
-#567 adds the migration `V2026_11_15_1000__document_expiry_reminded_at.sql`
-(`ALTER TABLE document ADD COLUMN expiry_reminded_at TIMESTAMP`, nullable, empty until the next
-reminder).
-
-Deploy PROD always deploys a whole NONPROD run, so the next PROD deploy of `main` carries all of
-the above as well as #576. Recommended order:
-
-1. Run **Deploy PROD** with the #574 NONPROD run id `43933310771` (Deploy NONPROD run 79, already
-   green), and check PROD.
-2. Then merge this release into `main` and promote its NONPROD run as usual.
-
-That keeps the migration in its own deploy, so this release can still be rolled back with a plain
-redeploy. If PROD was updated by hand since 15 November, this section does not apply.
-
 ### Flyway migrations
 
-None. The schema is the same as after `V2026_11_15_1000`.
+| Migration | Change | PR |
+|-----------|--------|----|
+| `V2026_11_30_1000__app_user_privacy_policy_consent.sql` | `app_user.privacy_policy_accepted_at TIMESTAMP` and `privacy_policy_version VARCHAR(20)`, both nullable, no backfill | #562 |
+| `V2026_11_30_1100__app_user_last_login_at.sql` | `app_user.last_login_at TIMESTAMP`, nullable, set on each successful sign-in from now on | #585 |
 
-### Settings, environment, jobs and emails
+Both only add nullable columns, so they are quick and lock `app_user` only briefly.
 
-- No new or changed settings, environment variables or `application.yml` keys.
-- No new scheduled jobs, email templates or notifications.
-- No infrastructure, nginx or workflow changes.
+### Settings and environment
 
-### New and changed API endpoints
+New, all with working defaults, documented in `.env.example`:
 
-New:
+| Variable | Default | Meaning |
+|----------|---------|---------|
+| `ACCOUNT_RETENTION_INACTIVE_YEARS` | `5` | Years without a sign-in before a student account is deleted |
+| `ACCOUNT_RETENTION_CRON` | `0 0 4 * * *` | When the sweep runs, in UTC |
+| `ACCOUNT_RETENTION_DRY_RUN` | `false` | `true` logs what would be deleted and deletes nothing |
 
-| Method | Path | Roles | PR |
-|--------|------|-------|----|
-| POST | `/api/academic-years/{id}/assign` | PLATFORM_ADMIN, PLATFORM_STAFF | #576 |
+Unlike the document job, the account job acts by default: sign-ins are recorded from this release
+and accounts date from 2026, so nothing can be deleted for years.
 
-Request body: `{"tenantId": 42}`. Responses:
+Existing, and now promised by the privacy policy: `DOCUMENT_RETENTION_DRY_RUN` (default `true`).
+See [Before deploy](#before-deploy).
 
-| Case | Status | Message |
-|------|--------|---------|
-| Assigned | 201 | The company's new year, with `companyName` set |
-| `tenantId` missing | 400 | `Choose a company` |
-| The year already belongs to a company | 400 | `{name} already belongs to a company. Only a platform year can be assigned.` |
-| `tenantId` is 0 | 400 | `Choose a company. The platform already has this year.` |
-| Company deactivated | 400 | `Property company '{name}' is deactivated and cannot be given new records. Reactivate it first.` |
-| Year or company not found | 404 | `Academic year not found with ID: {id}` or `Property company not found with id: {id}` |
-| Name taken, or dates overlap a company year for the same institution | 409 | `There is already a year called '{name}' for {institution}` or `These dates overlap ...` |
-| Caller is TENANT_ADMIN, BUILDING_STAFF or STUDENT | 403 | |
+### Jobs, emails and logs
 
-Changed:
+- **New job** `inactiveAccountRetention` in `ScheduledJobRunner`, daily at 04:00 UTC. It logs
+  `job=inactiveAccountRetention action=complete deleted=N`, and counts
+  `sas.jobs.inactiveAccountRetention.processed` and `.failures`. Deleted accounts are logged by
+  user id only. (#585)
+- **New email** `admin-welcome.html`, subject "Your Admin Account Is Ready", stored as a
+  `WELCOME_EMAIL` notification before sending so the retry job can resend it. (#568)
+- **Changed log line.** `action=tenantFilterNotApplied` now carries `method={Repository}.{method}`
+  and `caller={Class}.{method}`. Nothing in `tools/` or `docs/` matches on it. (#603)
+- **Fewer errors.** `Unable to handle the Spring Security Exception because the response is already
+  committed` should stop, and `uri="/error", status="500"` should stop growing. (#589)
+
+### Deploy scripts and repository settings
+
+- **`tools/prod/start.sh`** now runs `tools/deploy/remove-old-images.sh` once the new release is
+  ready. It removes backend and frontend images that no container uses, prints `old images:` and
+  the disk use, and never fails the deploy. The next Deploy PROD is its first real run. Rolling
+  back now pulls the previous images from ECR, which keeps the last 20. (#590)
+- **`.github/dependabot.yml`** takes effect once it is on `main`. Dependabot then opens grouped
+  weekly npm and Gradle, and monthly Docker and GitHub Actions, pull requests against `develop`.
+  Leave **Dependabot security updates** off in the repository settings: they always target `main`.
+  (#582)
+
+### API changes
 
 | Endpoint | Change | PR |
 |----------|--------|----|
-| `GET /api/academic-years` | Each year gains `companyName`: the owning company's name for platform callers, empty for platform years and for company admin callers. | #576 |
-| `AcademicYearResponse` | Gains `companyName`. It is set only by the two endpoints above. | #576 |
+| `POST /api/auth/signup` | **Requires** `"acceptedPrivacyPolicy": true`. Without it: 400 "You must accept the Privacy Policy". The web app and `tools/k6/seed-data/seed.js` send it. | #562 |
+| `POST /api/admin/users` | `userRole: "Building_Staff"` is refused with 409 (the handler's status for `IllegalArgumentException`) and "Building staff accounts cannot be created yet: the role has no admin access". | #600 |
+| `POST /api/admin/unassigned-admins/{userId}/assign` | Unchanged contract; now sends the welcome email after it commits. | #568 |
+| Security | The `ASYNC` dispatcher type is permitted, like `ERROR`. | #589 |
 
-### Audit trail and logs
-
-- Each assignment writes an `activity_log` row with action `ASSIGN`, entity type `ACADEMIC_YEAR`,
-  the platform year's id, and the description `Assigned academic year {id} to a company`.
-- The backend logs `action=academicYearAssigned sourceId={platform year} academicYearId={copy}
-  tenantId={company}`.
+New public frontend routes: `/privacy` and `/terms`. No new backend endpoints.
 
 ### Before deploy
 
-1. Decide the PROD order in [PROD is one release behind](#prod-is-one-release-behind).
-2. Optionally, list the active companies with no current or upcoming year, which a platform admin
-   may want to assign one to, and the platform years that can be assigned:
-
-   ```sql
-   SELECT t.id, t.name
-   FROM tenant t
-   WHERE t.id <> 0
-     AND t.is_active
-     AND NOT EXISTS (
-       SELECT 1 FROM academic_year y
-       WHERE y.tenant_id = t.id AND y.end_date >= CURRENT_DATE
-     )
-   ORDER BY t.name;
-
-   SELECT id, name, institution_id, start_date, end_date
-   FROM academic_year
-   WHERE tenant_id = 0 AND end_date >= CURRENT_DATE
-   ORDER BY start_date;
-   ```
-
-3. Tell platform admins and platform staff about "Assign to a company", and company admins that a
-   year can now appear in their list without them creating it.
+1. **Document retention.** The privacy policy says documents are deleted 12 months after a
+   student's last application closes. `DocumentRetentionJob` only deletes when
+   `DOCUMENT_RETENTION_DRY_RUN=false`, and PROD's value is in SSM. Read the job's latest dry-run
+   line on PROD (`job=documentRetention action=dryRun wouldDelete=...`) and
+   `docs/BACKUP_AND_RESTORE.md`, then set it to `false` with or before this release.
+2. **Signup clients.** If anything other than the web app calls `POST /api/auth/signup`, it must
+   send `acceptedPrivacyPolicy: true` from this release.
+3. **Terms of service.** The terms in `/terms` were written from what the platform does. Confirm the
+   text is final, in particular the account rules (no minimum age), suspension for false documents,
+   and the responsibility section.
 
 ### After deploy
 
-On NONPROD:
+On NONPROD, which this release reaches when it merges into `main`:
 
-1. Sign in as a platform admin and open `/admin/academic-years`. Every year shows "Platform" or a
-   company name, and only platform years have the building icon.
-2. Assign a platform year to a test company. The confirmation names the company, a year with the
-   same name, dates and intakes appears under that company, and the platform year is unchanged.
-3. Assign the same year to the same company again. The dialog shows "There is already a year
-   called ..." and nothing is added.
-4. Sign in as that company's admin. The year is in their list, with no owner labels and no assign
-   button. Change an intake on the copy and check the platform year's intake did not change.
-5. On the activity log screen, an `ASSIGN` entry is listed for the platform year.
-6. Delete the test copy if it is not wanted. That is allowed while it has no applications.
+1. **Pages.** Signed out, open `/privacy` and `/terms`. Both load with the company details and the
+   contact block. On `/signup`, both links open in a new tab and the box stays unticked.
+2. **Consent.** Sign up a new student with the box ticked. Then:
+   ```sql
+   SELECT email, privacy_policy_version, privacy_policy_accepted_at, last_login_at
+   FROM app_user ORDER BY id DESC LIMIT 1;
+   ```
+   The version is `2026-11-30` and the time is set. Sign in again; `last_login_at` is set.
+3. **Intake choice.** Run TC-ONB-022 in `test-cases/02-ONB.md` with a company that has two open
+   intakes: the wizard asks for one, and the application is accepted.
+4. **Missing profile.** Run TC-APP-064 in `test-cases/03-APP.md`: a student with an incomplete
+   profile sees the list before the form, completes the profile and comes back.
+5. **Welcome email.** As a platform admin, create a Tenant Admin with a company, and add an
+   existing unassigned admin to a company. Each gets "Your Admin Account Is Ready". Building Staff
+   is not in the role list.
+6. **Sessions.** Sign in, then replace `token` in local storage with an expired one and click
+   around: the app goes to `/login` without freezing, and the network tab shows no further
+   `/api/notifications` calls.
+7. **Logs and metrics.** Browse a few admin pages as a company admin: no `tenantFilterNotApplied`
+   line. Open and leave a page with notifications: no `/error` 500 and no `Access Denied` line.
+8. **Next morning.** The 04:00 UTC run logs `job=inactiveAccountRetention action=complete deleted=0`.
 
-On PROD, run the "Checks after any deploy" in `docs/PROD_RUNBOOK.md`. Do not assign a year on
-PROD only to test it: the copy is a real year that the company admins see, and students can apply
-under it as soon as one of its intake windows is open.
+On PROD, run the "Checks after any deploy" in `docs/PROD_RUNBOOK.md`, and check the Deploy PROD
+log shows the `old images:` line with the disk use after cleanup.
 
 ### Rollback
 
-- **This release on its own** (with #574 already on PROD): it applies no migration, so run
-  **Deploy PROD** again with the previous release's NONPROD run id, `43933310771` (#574), as
-  `docs/PROD_RUNBOOK.md` ("Rolling back") allows. Years created by assigning stay. The previous
-  release lists and edits them as ordinary company years; it only lacks the owner label and the
-  assign button.
-- **Together with #574 in one deploy**: the deploy also applies `V2026_11_15_1000`, and by the
-  runbook's rule a rollback past a migration needs a database restore with the previous images
-  (`docs/BACKUP_AND_RESTORE.md`). The NONPROD run for the #558 commit PROD runs now is
-  `43318874586`. Otherwise fix forward.
+This release applies two migrations, so by the runbook's rule ("Rolling back" in
+`docs/PROD_RUNBOOK.md`) going back to the previous images needs a database restore with them
+(`docs/BACKUP_AND_RESTORE.md`). The NONPROD run for `499f5bf3`, which PROD runs now, is
+`44732175019`. Both migrations only add nullable columns, so fixing forward is usually simpler.
+
+Rolling back after the first PROD deploy downloads the previous images from ECR, since #590
+removes them from the server.
 
 ## Breaking changes and behaviour changes
 
-- No breaking API change. `companyName` is a new field and existing clients can ignore it.
-- Platform roles can now put a year into a specific company, through assign. Before, a year they
-  created always belonged to the platform (#508).
-- For a company that had no year of its own and fell back to platform years,
-  `GET /api/academic-years/current` returns the company's copy after an assignment, for the
-  institutions the copy covers.
+- `POST /api/auth/signup` without `acceptedPrivacyPolicy: true` is refused. (#562)
+- Building Staff accounts cannot be created. (#600)
+- Company admins receive an email they did not get before. (#568)
+- Student accounts with no sign-in for 5 years are deleted automatically. (#585)
+- Dependabot starts opening pull requests against `develop`. (#582)
 
 ## Known limitations and open decisions
 
-Decisions recorded in #576 that a person should confirm:
+1. **Terms version.** The account stores the privacy policy version only. The terms share its
+   date today; if they change separately, record their version too.
+2. **What Building Staff may do** is not decided (#414). If the role is built, staff see their
+   whole company.
+3. **Wizard refresh.** After a page refresh the student chooses the intake again when a company has
+   several. (#595)
+4. **Two lists of required profile details**, `missing-profile-details.ts` and
+   `ApplicantProfileCheck`, must change together. (#596)
+5. **23 moderate npm advisories** remain until Angular 22. (#582)
+6. **MFA on the AWS admin user** is still open (#560).
+7. **17 components are over the 300-line limit** (#302, being split after this release).
 
-1. **PLATFORM_STAFF may assign.** Assigning changes company data, not the platform defaults that
-   GH-238 keeps from staff. Staff also reach the other academic year endpoints through the role
-   hierarchy (`PLATFORM_STAFF > TENANT_ADMIN` in `SecurityConfig`), so they can create, edit and
-   delete years too. The 11 November notes say staff can no longer do that; the hierarchy says
-   otherwise, and no test covers it either way.
-2. **Copy, not move.** The copy is a snapshot. Nothing links it to the platform year, so later
-   changes to either side stay on that side.
-3. **Windows copied as they are.** Intake application windows are copied from the platform year,
-   not worked out again from the company's own `intake_window_open_days_before` and
-   `intake_window_close_days_before` settings. A window that has closed on the platform year is
-   closed on the copy.
-4. **No institution check.** Assigning does not check that the company has buildings for the
-   copy's institution.
-5. **No notice to the company.** Company admins get no email or in-app notification.
-6. **Audit detail.** The activity log row names the platform year, not the company; the company is
-   only in the backend log line.
-7. **Activity log filters.** The activity log screen has no `ASSIGN` action or `ACADEMIC_YEAR`
-   entity type in its filters, the same as the existing `COPY` action. The rows are listed but
-   cannot be filtered to.
-8. **"Copy last year" on the platform list** (from #508, not changed here). It copies the newest
-   year in the institution group, which can be another company's year, because the platform list
-   mixes every company.
-
-How it was checked:
-
-- CI on #576 and on the push to `develop` (CI run 614): backend build and tests, including three
-  integration tests for assign over HTTP (platform admin assigns and the company admin then sees
-  the year, a second assign gives 409, a company admin gets 403 and nothing is copied), frontend
-  lint and tests, and both images.
-- The page and dialog were checked in a browser against a mocked API only. NONPROD is the first
-  run against a real backend.
+How it was checked: CI on every pull request and on the push to `develop` (backend build and tests
+including the integration and PostgreSQL tests, frontend lint and tests, both images). New pages
+were checked in a browser against a mocked API. NONPROD is the first run against a real backend
+for #562, #595, #596 and #568.
 
 ## Included pull requests
 
@@ -245,4 +230,18 @@ In merge order on `develop`.
 
 | PR | Title | Linked issues |
 |----|-------|---------------|
-| [#576](https://github.com/beezhub/student-accommodation-system/pull/576) | feat(academic-years): let the platform assign its years to a company | Closes #575 |
+| [#582](https://github.com/beezhub/student-accommodation-system/pull/582) | fix(deps): clear frontend advisories and add Dependabot updates for develop | #581 |
+| [#583](https://github.com/beezhub/student-accommodation-system/pull/583) | refactor(frontend): bring building-browse component under 300 lines | Refs #302 |
+| [#562](https://github.com/beezhub/student-accommodation-system/pull/562) | feat(privacy): publish the privacy policy students accept at signup | Closes #559 |
+| [#568](https://github.com/beezhub/student-accommodation-system/pull/568) | feat(email): welcome an admin when they are added to a company | Closes #419 |
+| [#585](https://github.com/beezhub/student-accommodation-system/pull/585) | feat(privacy): delete student accounts unused for 5 years | Closes #584 |
+| [#589](https://github.com/beezhub/student-accommodation-system/pull/589) | fix(security): let a notification stream end without Access Denied | Closes #587 |
+| [#590](https://github.com/beezhub/student-accommodation-system/pull/590) | fix(ops): remove old app images after a PROD deploy | Closes #588 |
+| [#595](https://github.com/beezhub/student-accommodation-system/pull/595) | fix(applications): let the signup wizard choose an intake | Closes #591 |
+| [#596](https://github.com/beezhub/student-accommodation-system/pull/596) | fix(applications): show missing profile details before the form | Closes #592 |
+| [#597](https://github.com/beezhub/student-accommodation-system/pull/597) | docs: point the README CI badge at beezhub | Closes #580 |
+| [#601](https://github.com/beezhub/student-accommodation-system/pull/601) | test(tenancy): prove the tenant filter hides four more entities | Closes #586 |
+| [#603](https://github.com/beezhub/student-accommodation-system/pull/603) | fix(security): warn only when a tenant read skips the filter | Closes #594 |
+| [#600](https://github.com/beezhub/student-accommodation-system/pull/600) | fix(users): stop creating building staff accounts | Closes #414 |
+| [#598](https://github.com/beezhub/student-accommodation-system/pull/598) | fix(notifications): stop polling once the session has ended | Closes #593 |
+| [#602](https://github.com/beezhub/student-accommodation-system/pull/602) | fix(auth): skip the logout call when the token has expired | Closes #599 |
