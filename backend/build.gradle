@@ -1,7 +1,7 @@
 plugins {
 	id 'java'
 	id 'jacoco'
-	id 'org.springframework.boot' version '3.5.7'
+	id 'org.springframework.boot' version '3.5.16'
 	id 'io.spring.dependency-management' version '1.1.7'
 }
 
@@ -35,11 +35,11 @@ dependencies {
 	implementation 'org.springframework.boot:spring-boot-starter-data-redis'
 	implementation 'org.springframework.boot:spring-boot-starter-security'
 	implementation 'org.springframework.security:spring-security-crypto'
-	implementation 'io.jsonwebtoken:jjwt-api:0.12.6'
-	runtimeOnly 'io.jsonwebtoken:jjwt-impl:0.12.6'
-	runtimeOnly 'io.jsonwebtoken:jjwt-jackson:0.12.6'
+	implementation 'io.jsonwebtoken:jjwt-api:0.13.0'
+	runtimeOnly 'io.jsonwebtoken:jjwt-impl:0.13.0'
+	runtimeOnly 'io.jsonwebtoken:jjwt-jackson:0.13.0'
 	implementation 'org.springframework.boot:spring-boot-starter-validation'
-	implementation 'org.springdoc:springdoc-openapi-starter-webmvc-ui:2.8.17'
+	implementation 'org.springdoc:springdoc-openapi-starter-webmvc-ui:2.10.1'
 	implementation 'org.springframework.boot:spring-boot-starter-web'
 	implementation 'org.springframework.boot:spring-boot-starter-mail'
 	implementation 'org.springframework.boot:spring-boot-starter-thymeleaf'
@@ -62,7 +62,7 @@ dependencies {
 	// Amazon S3 on PROD, and an S3-compatible container locally and on NONPROD
 	// (GH-331). The URLConnection client instead of the SDK's default Apache and Netty clients: the
 	// only caller is synchronous and low-volume, and it adds no further dependencies.
-	implementation platform('software.amazon.awssdk:bom:2.56.0')
+	implementation platform('software.amazon.awssdk:bom:2.59.16')
 	implementation('software.amazon.awssdk:s3') {
 		exclude group: 'software.amazon.awssdk', module: 'apache-client'
 		exclude group: 'software.amazon.awssdk', module: 'netty-nio-client'
@@ -80,7 +80,7 @@ dependencies {
 		exclude group: 'org.ff4j', module: 'ff4j-spring-boot-web-api'
 	}
 	implementation 'org.ff4j:ff4j-store-springjdbc:1.9'
-	implementation 'com.google.code.gson:gson:2.10.1'
+	implementation 'com.google.code.gson:gson:2.15.0'
 	implementation 'me.paulschwarz:spring-dotenv:4.0.0'
 	implementation 'net.logstash.logback:logstash-logback-encoder:7.4'
 	implementation 'io.micrometer:micrometer-registry-prometheus'
