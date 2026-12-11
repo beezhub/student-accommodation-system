@@ -129,11 +129,17 @@ public class UserManagementService {
      * </ul>
      */
     private void validateAdminCreatableRole(UserRole role, Long tenantId) {
+        if (role == UserRole.BUILDING_STAFF) {
+            // #414: no endpoint grants this role anything, so every admin page failed for the
+            // account. It is not created until what building staff may do is designed.
+            throw new IllegalArgumentException(
+                    "Building staff accounts cannot be created yet: the role has no admin access");
+        }
         if (role == UserRole.STUDENT) {
             // The list is built rather than written out, so adding a role cannot leave it stale
             // the way it already had (GH-238).
             String creatable = java.util.Arrays.stream(UserRole.values())
-                    .filter(candidate -> candidate != UserRole.STUDENT)
+                    .filter(candidate -> candidate != UserRole.STUDENT && candidate != UserRole.BUILDING_STAFF)
                     .map(Enum::name)
                     .collect(java.util.stream.Collectors.joining(", "));
             throw new IllegalArgumentException("Invalid role for admin creation. Allowed: " + creatable);
