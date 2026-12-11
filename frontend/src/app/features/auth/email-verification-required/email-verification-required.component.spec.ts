@@ -27,6 +27,7 @@ import { environment } from '../../../../environments/environment';
  */
 describe('EmailVerificationRequiredComponent', () => {
   const meUrl = `${environment.apiUrl}/auth/me`;
+  const logoutUrl = `${environment.apiUrl}/auth/logout`;
   const student = {
     id: '1',
     firstName: 'Ann',
@@ -53,6 +54,7 @@ describe('EmailVerificationRequiredComponent', () => {
       'removeToken',
     ]);
     tokenStorage.isTokenValid.and.returnValue(true);
+    tokenStorage.getToken.and.returnValue('a.b.c');
     const notifications = jasmine.createSpyObj<NotificationService>('NotificationService', [
       'initializeNotifications',
       'stopNotifications',
@@ -108,6 +110,7 @@ describe('EmailVerificationRequiredComponent', () => {
 
   it('logout_clearsTheSessionAndGoesToLogin', () => {
     component.logout();
+    httpMock.expectOne(logoutUrl).flush({});
 
     expect(localStorage.getItem('currentUser')).toBeNull();
     expect(navigate).toHaveBeenCalledWith(['/login']);
@@ -117,6 +120,7 @@ describe('EmailVerificationRequiredComponent', () => {
     component.checkVerificationStatus();
     const request = httpMock.expectOne(meUrl);
     TestBed.inject(AuthService).logout();
+    httpMock.expectOne(logoutUrl).flush({});
     request.flush({ ...student, emailVerified: true });
 
     expect(localStorage.getItem('currentUser')).toBeNull();
