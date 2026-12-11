@@ -56,26 +56,16 @@ export class CreateUserDialogComponent {
    * option failed every time it was chosen whatever tenant was picked. TENANT_ADMIN is the role
    * the tenant-scoping rule is actually written for and was not selectable at all.
    */
-  readonly availableRoles: string[] = [
-    'PLATFORM_ADMIN',
-    'PLATFORM_STAFF',
-    'TENANT_ADMIN',
-    'BUILDING_STAFF',
-  ];
+  readonly availableRoles: string[] = ['PLATFORM_ADMIN', 'PLATFORM_STAFF', 'TENANT_ADMIN'];
+  // BUILDING_STAFF is not offered: no endpoint grants it anything, so every admin page failed
+  // for such an account, and the backend now refuses to create one (#414).
 
   /**
    * Roles the backend requires a real institution tenant for (GH-146). PLATFORM_STAFF is absent
    * on purpose: like PLATFORM_ADMIN it must be tenant 0, and resolveTenantForRole refuses to
    * create one carrying a company (GH-238).
    */
-  private static readonly TENANT_SCOPED_ROLES = ['TENANT_ADMIN', 'BUILDING_STAFF'];
-
-  /**
-   * Of those, the roles that must have a company now. A TENANT_ADMIN may be created without one:
-   * it waits, unable to sign in, until a company's admin screen adds it (#413). BUILDING_STAFF has
-   * no such screen, so it still needs its company here.
-   */
-  private static readonly COMPANY_REQUIRED_ROLES = ['BUILDING_STAFF'];
+  private static readonly TENANT_SCOPED_ROLES = ['TENANT_ADMIN'];
 
   private authService = inject(AuthService);
   private router = inject(Router);
@@ -89,13 +79,14 @@ export class CreateUserDialogComponent {
       lastName: ['', [Validators.required]],
       email: ['', [Validators.required, Validators.email]],
       password: ['', [Validators.required, strongPasswordValidator]],
-      // Was BUILDING_OWNER, which is in neither availableRoles nor the backend UserRole, so the
-      // form opened on a value that could never be submitted.
-      userRole: ['BUILDING_STAFF', [Validators.required]],
+      // Must be one of availableRoles, or the form opens on a value that cannot be submitted.
+      userRole: ['TENANT_ADMIN', [Validators.required]],
     });
 
     if (this.isPlatformAdmin) {
-      this.createUserForm.addControl('tenantId', this.fb.control(null, [Validators.required]));
+      // Optional: a TENANT_ADMIN created without a company waits, unable to sign in, until a
+      // company's admin screen adds it (#413).
+      this.createUserForm.addControl('tenantId', this.fb.control(null));
       // Active companies only. This list was unfiltered, so a TENANT_ADMIN or BUILDING_STAFF
       // account could be created against a deactivated company through this dialog while the
       // tenant-admin screen refused exactly that (GH-267). This dialog only creates, so no
@@ -111,16 +102,10 @@ export class CreateUserDialogComponent {
       this.createUserForm
         .get('userRole')
         ?.valueChanges.pipe(takeUntilDestroyed(this.destroyRef))
-        .subscribe((role: string) => {
+        .subscribe(() => {
           const tenantControl = this.createUserForm.get('tenantId');
           if (!tenantControl) return;
           tenantControl.reset(null);
-          if (CreateUserDialogComponent.COMPANY_REQUIRED_ROLES.includes(role)) {
-            tenantControl.setValidators([Validators.required]);
-          } else {
-            tenantControl.clearValidators();
-          }
-          tenantControl.updateValueAndValidity();
         });
     }
   }

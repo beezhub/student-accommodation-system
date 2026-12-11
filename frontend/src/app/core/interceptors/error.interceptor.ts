@@ -6,12 +6,14 @@ import { Router } from '@angular/router';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { FILE_TOO_LARGE_MESSAGE } from '../services/error-handling.service';
 import { TokenStorageService } from '../services/token-storage.service';
+import { NotificationService } from '../services/notification.service';
 import { isOurApiRequest } from './api-request';
 
 export const errorInterceptor: HttpInterceptorFn = (request, next) => {
   const router = inject(Router);
   const snackBar = inject(MatSnackBar);
   const tokenStorage = inject(TokenStorageService);
+  const notifications = inject(NotificationService);
 
   // Endpoints reachable without a session. A 401 from one of these is a credential failure, so the
   // session-expired handling must not run.
@@ -91,7 +93,9 @@ export const errorInterceptor: HttpInterceptorFn = (request, next) => {
         if (isPublicAuthRequest) {
           break;
         }
-        // Unauthorized - redirect to login
+        // Unauthorized - redirect to login. Notifications stop with the session: left running,
+        // they kept polling from the login page with no token (#593).
+        notifications.stopNotifications();
         localStorage.removeItem('currentUser');
         tokenStorage.removeToken();
         router.navigate(['/login'], {
