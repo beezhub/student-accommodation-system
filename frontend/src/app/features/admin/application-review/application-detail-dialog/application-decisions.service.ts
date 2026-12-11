@@ -206,7 +206,7 @@ export class ApplicationDecisions {
           } as ApplicationDetailDialogResult);
           return;
         }
-        // Application is APPROVED but not yet allocated — explicitly move to allocation phase
+        // Application is APPROVED but not yet allocated, so move it to the allocation phase
         this.applicationService.moveToAllocationPhase(this.store.applicationId).subscribe({
           next: () => {
             this.snackBar.open('Application approved and moved to allocation', 'Close', {
