@@ -9,7 +9,6 @@ import {
   PageResponse,
 } from '../../../core/services/admin.service';
 import { BuildingService, BuildingResponse } from '../../../core/services/building.service';
-import { StagedAllocationService } from '../../../core/services/staged-allocation.service';
 
 import { Observable, startWith, map, debounceTime, distinctUntilChanged } from 'rxjs';
 
@@ -23,14 +22,17 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
-import { MatAutocompleteModule } from '@angular/material/autocomplete';
+import {
+  MatAutocompleteModule,
+  MatAutocompleteSelectedEvent,
+} from '@angular/material/autocomplete';
 import { MatChipsModule } from '@angular/material/chips';
 import { MatCheckboxModule } from '@angular/material/checkbox';
 import { MatMenuModule } from '@angular/material/menu';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
-import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
+import { MatSnackBarModule } from '@angular/material/snack-bar';
 import { MatTooltipModule } from '@angular/material/tooltip';
-import { MatDialog, MatDialogModule } from '@angular/material/dialog';
+import { MatDialogModule } from '@angular/material/dialog';
 import { MatDividerModule } from '@angular/material/divider';
 import { MatDatepickerModule } from '@angular/material/datepicker';
 import { MatNativeDateModule } from '@angular/material/core';
@@ -41,24 +43,22 @@ import { ErrorHandlingService, ParsedError } from '../../../core/services/error-
 import { ErrorDisplayComponent } from '../../../shared/error-display/error-display.component';
 import { SkeletonLoaderComponent } from '../../../shared/components/skeleton-loader/skeleton-loader.component';
 import { EmptyStateComponent } from '../../../shared/components/empty-state/empty-state.component';
-import {
-  ApplicationDetailDialogComponent,
-  ApplicationDetailDialogData,
-  ApplicationDetailDialogResult,
-} from './application-detail-dialog/application-detail-dialog.component';
-import {
-  AllocationChoiceDialogComponent,
-  AllocationChoiceDialogData,
-  AllocationChoiceResult,
-} from './allocation-choice-dialog/allocation-choice-dialog.component';
-import {
-  PreferencesDialogComponent,
-  PreferencesDialogData,
-} from './preferences-dialog/preferences-dialog.component';
-import { MatAutocompleteSelectedEvent } from '@angular/material/autocomplete';
-
 import { InstitutionIntakeFilterComponent } from '../../../shared/components/institution-intake-filter/institution-intake-filter.component';
 import { ApplicationFlagsComponent } from './application-flags/application-flags.component';
+import { ApplicationRowActions } from './application-row-actions.service';
+import {
+  ALLOCATION_STATUS_OPTIONS,
+  APPLICATION_STATUS_OPTIONS,
+  REVIEW_COLUMNS,
+  countActiveFilters,
+  displayBuilding,
+  filterFormConfig,
+  matchBuildings,
+  scoreClass,
+  scoreRingStyle,
+  statusIcon,
+  toSearchFilters,
+} from './application-review.helpers';
 
 @Component({
   selector: 'app-application-review',
@@ -95,29 +95,18 @@ import { ApplicationFlagsComponent } from './application-flags/application-flags
     SkeletonLoaderComponent,
     EmptyStateComponent,
   ],
+  providers: [ApplicationRowActions],
 })
 export class ApplicationReviewComponent implements OnInit {
   private destroyRef = inject(DestroyRef);
   private adminService = inject(AdminService);
   private buildingService = inject(BuildingService);
-  private stagedAllocationService = inject(StagedAllocationService);
   private fb = inject(FormBuilder);
-  private snackBar = inject(MatSnackBar);
   private errorService = inject(ErrorHandlingService);
-  private dialog = inject(MatDialog);
+  private rowActions = inject(ApplicationRowActions);
 
   applications: ApplicationResponse[] = [];
-  displayedColumns: string[] = [
-    'studentName',
-    'applicationCode',
-    'preferredBuilding',
-    'allocationScore',
-    'documentStatus',
-    'allocationStatus',
-    'status',
-    'applicationDate',
-    'actions',
-  ];
+  displayedColumns: string[] = [...REVIEW_COLUMNS];
 
   isLoading = false;
   totalElements = 0;
@@ -131,29 +120,14 @@ export class ApplicationReviewComponent implements OnInit {
   // Summary tile counts, unfiltered
   counts = { total: 0, pending: 0, awaitingAllocation: 0, allocated: 0 };
 
-  filterForm: FormGroup;
+  filterForm: FormGroup = this.fb.group(filterFormConfig());
 
-  statuses = [
-    { value: 'PENDING', label: 'Pending' },
-    { value: 'UNDER_REVIEW', label: 'Under Review' },
-    { value: 'CHANGES_REQUESTED', label: 'Changes Requested' },
-    { value: 'APPROVED', label: 'Approved' },
-    { value: 'REJECTED', label: 'Rejected' },
-    { value: 'AWAITING_ALLOCATION', label: 'Awaiting Allocation' },
-    { value: 'ALLOCATED', label: 'Allocated' },
-    { value: 'CHECKED_IN', label: 'Checked In' },
-    { value: 'EXPIRED', label: 'Expired' },
-    { value: 'CANCELLED', label: 'Cancelled' },
-  ];
+  statuses = [...APPLICATION_STATUS_OPTIONS];
 
   // The filter the list on screen was actually loaded with, not one still being picked in the panel
   appliedStatus = '';
 
-  allocationStatuses = [
-    { value: 'PENDING', label: 'Pending' },
-    { value: 'ALLOCATED', label: 'Allocated' },
-    { value: 'REJECTED', label: 'Rejected' },
-  ];
+  allocationStatuses = [...ALLOCATION_STATUS_OPTIONS];
 
   buildings: BuildingResponse[] = [];
   filteredBuildings$!: Observable<BuildingResponse[]>;
@@ -161,19 +135,13 @@ export class ApplicationReviewComponent implements OnInit {
   loadError: ParsedError | null = null;
   isRetrying = false;
 
-  constructor() {
-    this.filterForm = this.fb.group({
-      applicationCode: [''],
-      studentName: [''],
-      status: ['PENDING'],
-      allocationStatus: [''],
-      preferredBuilding: [''],
-      startDate: [''],
-      endDate: [''],
-      institutionId: [''],
-      intakeId: [''],
-    });
-  }
+  readonly displayBuilding = displayBuilding;
+  readonly getScoreRingStyle = scoreRingStyle;
+  readonly getScoreClass = scoreClass;
+  readonly getStatusIcon = statusIcon;
+
+  /** Row actions call this once the list on screen is out of date. */
+  private readonly reload = () => this.loadApplications();
 
   ngOnInit(): void {
     this.loadBuildings();
@@ -193,18 +161,7 @@ export class ApplicationReviewComponent implements OnInit {
   }
 
   computeActiveFilterCount(): void {
-    const v = this.filterForm.value;
-    let count = 0;
-    if (v.applicationCode) count++;
-    if (v.studentName) count++;
-    if (v.status) count++;
-    if (v.allocationStatus) count++;
-    if (v.preferredBuilding) count++;
-    if (v.startDate) count++;
-    if (v.endDate) count++;
-    if (v.institutionId) count++;
-    if (v.intakeId) count++;
-    this.activeFilterCount = count;
+    this.activeFilterCount = countActiveFilters(this.filterForm.value);
   }
 
   /** The summary tiles count every application, whatever filter the list below has on. */
@@ -242,13 +199,7 @@ export class ApplicationReviewComponent implements OnInit {
   }
 
   filterBuildings(value: string): BuildingResponse[] {
-    const filterValue = value.toLowerCase();
-    return this.buildings.filter((building) => building.name.toLowerCase().includes(filterValue));
-  }
-
-  displayBuilding(building: BuildingResponse | string): string {
-    if (typeof building === 'string') return building;
-    return building ? building.name : '';
+    return matchBuildings(this.buildings, value);
   }
 
   onBuildingSelected(event: MatAutocompleteSelectedEvent): void {
@@ -265,22 +216,7 @@ export class ApplicationReviewComponent implements OnInit {
 
     const formValue = this.filterForm.value;
     this.appliedStatus = formValue.status;
-    const filters = {
-      applicationCode: formValue.applicationCode,
-      studentName: formValue.studentName,
-      status: formValue.status,
-      allocationStatus: formValue.allocationStatus || undefined,
-      preferredBuilding:
-        formValue.preferredBuilding && typeof formValue.preferredBuilding === 'object'
-          ? formValue.preferredBuilding.name
-          : formValue.preferredBuilding || undefined,
-      startDate: formValue.startDate ? this.formatDate(formValue.startDate) : undefined,
-      endDate: formValue.endDate ? this.formatDate(formValue.endDate) : undefined,
-      institutionId: formValue.institutionId || undefined,
-      intakeId: formValue.intakeId || undefined,
-      page: this.currentPage,
-      size: this.pageSize,
-    };
+    const filters = toSearchFilters(formValue, this.currentPage, this.pageSize);
 
     this.adminService.searchApplications(filters).subscribe({
       next: (response: PageResponse<ApplicationResponse>) => {
@@ -324,16 +260,7 @@ export class ApplicationReviewComponent implements OnInit {
   }
 
   updateStatus(application: ApplicationResponse, status: string): void {
-    this.adminService.updateApplicationStatus(application.id, status).subscribe({
-      next: () => {
-        this.errorService.showSuccess(`Application ${status.toLowerCase()} successfully`);
-        this.loadApplications();
-      },
-      error: (error) => {
-        const parsedError = this.errorService.parseError(error);
-        this.errorService.showErrorSnackbar(parsedError);
-      },
-    });
+    this.rowActions.updateStatus(application, status, this.reload);
   }
 
   getStatusClass(status: string): string {
@@ -344,141 +271,19 @@ export class ApplicationReviewComponent implements OnInit {
     return initialsOf(app.studentName) || '?';
   }
 
-  getScoreRingStyle(score: number | null | undefined): Record<string, string> {
-    if (score === null || score === undefined) return {};
-    const pct = Math.min(100, Math.max(0, score));
-    const color = score >= 80 ? '#059669' : score >= 50 ? '#d97706' : '#dc2626';
-    return { '--score-pct': `${pct}`, '--ring-color': color };
-  }
-
-  private formatDate(date: Date | string): string {
-    if (!date) return '';
-    if (typeof date === 'string') return date;
-    const d = new Date(date);
-    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(
-      d.getDate()
-    ).padStart(2, '0')}`;
-  }
-
-  getStatusIcon(status: string): string {
-    switch (status) {
-      case 'PENDING':
-        return 'pending_actions';
-      case 'APPROVED':
-        return 'check_circle';
-      case 'REJECTED':
-        return 'cancel';
-      default:
-        return 'help';
-    }
-  }
-
   openDetailDialog(application: ApplicationResponse): void {
-    const dialogRef = this.dialog.open(ApplicationDetailDialogComponent, {
-      width: '850px',
-      maxWidth: '96vw',
-      maxHeight: '90vh',
-      data: { applicationId: application.id } as ApplicationDetailDialogData,
-      disableClose: false,
-    });
-
-    dialogRef.afterClosed().subscribe((result: ApplicationDetailDialogResult | undefined) => {
-      if (
-        result &&
-        (result.action === 'allocated' || result.action === 'rejected' || result.action === 'saved')
-      ) {
-        this.loadApplications();
-      }
-    });
+    this.rowActions.openDetail(application, this.reload);
   }
 
   openAllocationDialog(application: ApplicationResponse): void {
-    const dialogRef = this.dialog.open(AllocationChoiceDialogComponent, {
-      width: '650px',
-      maxWidth: '95vw',
-      panelClass: 'allocation-choice-dialog',
-      data: {
-        applicationId: application.id,
-        studentId: application.studentId,
-      } as AllocationChoiceDialogData,
-    });
-
-    dialogRef.afterClosed().subscribe((result: AllocationChoiceResult | undefined) => {
-      if (result && result.action === 'allocated') {
-        this.loadApplications();
-      }
-    });
+    this.rowActions.openAllocation(application, this.reload);
   }
 
   openPreferencesDialog(application: ApplicationResponse): void {
-    this.dialog.open(PreferencesDialogComponent, {
-      width: '500px',
-      data: { application } as PreferencesDialogData,
-    });
-  }
-
-  getScoreClass(score: number | undefined): string {
-    if (score === undefined || score === null) return '';
-    if (score >= 80) return 'score-high';
-    if (score >= 50) return 'score-medium';
-    return 'score-low';
+    this.rowActions.openPreferences(application);
   }
 
   runAutoAllocation(application: ApplicationResponse): void {
-    if (application.status !== 'AWAITING_ALLOCATION') {
-      this.errorService.showWarning(
-        'Application must be in "Awaiting Allocation" status for auto-allocation.'
-      );
-      return;
-    }
-
-    const batchId = `auto-${application.id}-${Date.now()}`;
-    this.snackBar.open('Running auto-allocation...', 'Close', { duration: 2000 });
-
-    this.stagedAllocationService.proposeAllocation([application.studentId], batchId).subscribe({
-      next: (proposal) => {
-        if (proposal.proposals && proposal.proposals.length > 0) {
-          this.stagedAllocationService.confirmAllocation(proposal.proposals[0].id).subscribe({
-            next: () => {
-              this.errorService.showSuccess('Room allocated successfully!');
-              this.loadApplications();
-            },
-            error: (error) => {
-              this.errorService.showErrorSnackbar(this.errorService.parseError(error));
-            },
-          });
-        } else {
-          this.enqueueWaitingListForAutoAllocation(application);
-        }
-      },
-      error: (error) => {
-        const parsedError = this.errorService.parseError(error);
-        if (
-          parsedError.message.includes('No eligible') ||
-          parsedError.message.includes('no room') ||
-          parsedError.message.includes('No available rooms')
-        ) {
-          this.enqueueWaitingListForAutoAllocation(application);
-        } else {
-          this.errorService.showErrorSnackbar(parsedError);
-        }
-      },
-    });
-  }
-
-  private enqueueWaitingListForAutoAllocation(application: ApplicationResponse): void {
-    this.stagedAllocationService
-      .enqueueWaitingList(application.studentId, application.id)
-      .subscribe({
-        next: (res) => {
-          this.errorService.showWarning(
-            res.message || 'No suitable room found. Student added to waiting list.'
-          );
-          this.loadApplications();
-        },
-        error: () => {
-          this.errorService.showWarning('No suitable room found for auto-allocation.');
-        },
-      });
+    this.rowActions.autoAllocate(application, this.reload);
   }
 }
