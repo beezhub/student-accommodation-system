@@ -430,6 +430,19 @@ class DeploymentConfigurationTest {
         assertThat(read("docker-compose.yml")).contains("- APP_CONTACT_PHONE=${APP_CONTACT_PHONE:-}");
     }
 
+    /**
+     * The privacy policy promises document deletion, and the job only deletes when this is false.
+     * Compose passes the backend only the variables it lists, so a value set in SSM never arrived
+     * (#616). The fallback keeps the job reporting only, and keeps the key optional for the deploy
+     * preflight.
+     */
+    @Test
+    void documentRetentionDryRun_isForwardedToTheBackendAndOnByDefault() throws IOException {
+        assertThat(read("docker-compose.yml"))
+                .contains("- DOCUMENT_RETENTION_DRY_RUN=${DOCUMENT_RETENTION_DRY_RUN:-true}");
+        assertThat(applicationYml()).contains("dry-run: ${DOCUMENT_RETENTION_DRY_RUN:true}");
+    }
+
     @Test
     void newSettingsAreDocumented() throws IOException {
         String env = read(".env.example");
