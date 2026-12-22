@@ -24,7 +24,7 @@
     "@angular/router": "^21.2.27",
     "rxjs": "^7.8.1",
     "tslib": "^2.5.0",
-    "zone.js": "~0.16.3"
+    "zone.js": "~0.16.4"
   },
   "devDependencies": {
     "@angular-devkit/build-angular": "^21.2.32",
@@ -38,10 +38,10 @@
     "@angular/compiler-cli": "^21.2.27",
     "@commitlint/cli": "^17.0.0",
     "@commitlint/config-conventional": "^17.0.0",
-    "@playwright/test": "^1.65.2",
+    "@playwright/test": "^1.66.0",
     "@types/google.maps": "^3.67.1",
     "@types/jasmine": "^6.0.0",
-    "@typescript-eslint/eslint-plugin": "^8.53.1",
+    "@typescript-eslint/eslint-plugin": "^8.75.0",
     "@typescript-eslint/parser": "^8.53.1",
     "@typescript-eslint/types": "^8.53.1",
     "@typescript-eslint/utils": "^8.53.1",
