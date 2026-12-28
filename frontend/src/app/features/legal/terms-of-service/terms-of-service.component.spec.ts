@@ -41,6 +41,12 @@ describe('TermsOfServiceComponent', () => {
     );
   });
 
+  it('render_always_setsTheMinimumAgeAt18', () => {
+    const el = render();
+
+    expect(el.textContent).toContain('You must be 18 or older to create a BeeZhub account.');
+  });
+
   it('render_always_linksToThePrivacyPolicy', () => {
     const el = render();
 

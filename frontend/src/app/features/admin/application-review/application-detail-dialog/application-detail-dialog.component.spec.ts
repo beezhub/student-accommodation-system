@@ -86,9 +86,9 @@ describe('ApplicationDetailDialogComponent', () => {
   }
 
   function approveAndSave(id: number): void {
-    const doc = component.documents.find((d) => d.id === id)!;
-    component.onDocumentStatusChange(doc, 'APPROVED');
-    component.saveProgress();
+    const doc = component.store.documents.find((d) => d.id === id)!;
+    component.store.onDocumentStatusChange(doc, 'APPROVED');
+    component.store.saveProgress();
   }
 
   describe('saveProgress', () => {
@@ -97,12 +97,12 @@ describe('ApplicationDetailDialogComponent', () => {
       applicationService.saveReviewProgress.and.returnValue(of({ success: true }));
 
       approveAndSave(1);
-      expect(component.requiredApprovedCount).toBe(1);
+      expect(component.store.requiredApprovedCount).toBe(1);
 
       approveAndSave(2);
 
-      expect(component.requiredApprovedCount).toBe(2);
-      expect(component.allRequiredApproved).toBeTrue();
+      expect(component.store.requiredApprovedCount).toBe(2);
+      expect(component.store.allRequiredApproved).toBeTrue();
     });
 
     it('onDocumentStatusChange_revertAfterSave_returnsToSavedStatusNotOriginal', () => {
@@ -110,12 +110,15 @@ describe('ApplicationDetailDialogComponent', () => {
       applicationService.saveReviewProgress.and.returnValue(of({ success: true }));
       approveAndSave(1);
 
-      const doc = component.documents.find((d) => d.id === 1)!;
-      component.onDocumentStatusChange(doc, 'REJECTED');
-      expect(component.requiredApprovedCount).toBe(0);
-      component.onDocumentStatusChange(component.documents.find((d) => d.id === 1)!, 'APPROVED');
+      const doc = component.store.documents.find((d) => d.id === 1)!;
+      component.store.onDocumentStatusChange(doc, 'REJECTED');
+      expect(component.store.requiredApprovedCount).toBe(0);
+      component.store.onDocumentStatusChange(
+        component.store.documents.find((d) => d.id === 1)!,
+        'APPROVED'
+      );
 
-      expect(component.requiredApprovedCount).toBe(1);
+      expect(component.store.requiredApprovedCount).toBe(1);
     });
 
     it('saveProgress_serverRefuses_keepsChangesUnsaved', () => {
@@ -124,10 +127,10 @@ describe('ApplicationDetailDialogComponent', () => {
 
       approveAndSave(1);
 
-      expect(component.hasUnsavedChanges()).toBeTrue();
-      expect(component.applicationDetails!.requiredDocumentsChecklist.documents[0].status).toBe(
-        'PENDING'
-      );
+      expect(component.store.hasUnsavedChanges()).toBeTrue();
+      expect(
+        component.store.applicationDetails!.requiredDocumentsChecklist.documents[0].status
+      ).toBe('PENDING');
     });
   });
 
@@ -138,19 +141,19 @@ describe('ApplicationDetailDialogComponent', () => {
         throwError(() => ({ error: { message: 'Not yours' } }))
       );
 
-      component.loadApplicationDetails();
+      component.store.loadApplicationDetails();
 
-      expect(component.loadError).toBe('Not yours');
-      expect(component.isLoading).toBeFalse();
+      expect(component.store.loadError).toBe('Not yours');
+      expect(component.store.isLoading).toBeFalse();
     });
 
     it('loadApplicationDetails_noServerMessage_fallsBackToAGenericOne', () => {
       create(details('PENDING'));
       applicationService.getApplicationFullDetails.and.returnValue(throwError(() => ({})));
 
-      component.loadApplicationDetails();
+      component.store.loadApplicationDetails();
 
-      expect(component.loadError).toBe('Failed to load application details');
+      expect(component.store.loadError).toBe('Failed to load application details');
     });
   });
 
@@ -168,10 +171,10 @@ describe('ApplicationDetailDialogComponent', () => {
 
     it('checklistProgress_tracksApprovals', () => {
       create(details('PENDING', 'APPROVED'));
-      expect(component.checklistProgress).toBe(100);
+      expect(component.store.checklistProgress).toBe(100);
 
-      component.documentChecklist = [];
-      expect(component.checklistProgress).toBe(0);
+      component.store.documentChecklist = [];
+      expect(component.store.checklistProgress).toBe(0);
     });
 
     it('toggles_openAndCloseOneDocumentAtATime', () => {
@@ -192,7 +195,7 @@ describe('ApplicationDetailDialogComponent', () => {
       create(details('PENDING'));
 
       expect(component.getInitials()).toBe('TM');
-      component.student = null;
+      component.store.student = null;
       expect(component.getInitials()).toBe('?');
     });
 
@@ -208,7 +211,7 @@ describe('ApplicationDetailDialogComponent', () => {
     it('saveProgress_nothingChanged_callsNothing', () => {
       create(details('UNDER_REVIEW'));
 
-      component.saveProgress();
+      component.store.saveProgress();
 
       expect(applicationService.saveReviewProgress).not.toHaveBeenCalled();
     });
@@ -221,20 +224,20 @@ describe('ApplicationDetailDialogComponent', () => {
 
       approveAndSave(1);
 
-      expect(component.hasUnsavedChanges()).toBeTrue();
-      expect(component.isSaving).toBeFalse();
+      expect(component.store.hasUnsavedChanges()).toBeTrue();
+      expect(component.store.isSaving).toBeFalse();
     });
 
     it('onDocumentStatusChange_backToOriginal_dropsTheChange', () => {
       create(details('UNDER_REVIEW'));
-      const doc = component.documents[0];
+      const doc = component.store.documents[0];
 
-      component.onDocumentStatusChange(doc, 'APPROVED');
-      expect(component.getDocumentCurrentStatus(doc)).toBe('APPROVED');
-      component.onDocumentStatusChange(doc, 'PENDING');
+      component.store.onDocumentStatusChange(doc, 'APPROVED');
+      expect(component.store.getDocumentCurrentStatus(doc)).toBe('APPROVED');
+      component.store.onDocumentStatusChange(doc, 'PENDING');
 
-      expect(component.hasUnsavedChanges()).toBeFalse();
-      expect(component.getDocumentCurrentStatus(doc)).toBe('PENDING');
+      expect(component.store.hasUnsavedChanges()).toBeFalse();
+      expect(component.store.getDocumentCurrentStatus(doc)).toBe('PENDING');
     });
   });
 
@@ -252,7 +255,7 @@ describe('ApplicationDetailDialogComponent', () => {
       adminService.downloadDocument.and.returnValue(of(downloadedBlob));
       const click = spyOn(HTMLAnchorElement.prototype, 'click');
 
-      component.downloadDocument(component.documents[0]);
+      component.previews.download(component.store.documents[0]);
 
       expect(click).toHaveBeenCalled();
     });
@@ -261,15 +264,15 @@ describe('ApplicationDetailDialogComponent', () => {
       create(details('PENDING'));
       adminService.downloadDocument.and.returnValue(throwError(() => new Error('boom')));
 
-      expect(() => component.downloadDocument(component.documents[0])).not.toThrow();
+      expect(() => component.previews.download(component.store.documents[0])).not.toThrow();
     });
 
     function previewOf(type: string, fileName: string): string | undefined {
       adminService.downloadDocument.and.returnValue(of(new Blob(['x'], { type })));
-      const doc = { ...component.documents[0], fileName };
-      component.viewDocument(doc);
-      const previewType = component.documentPreviewTypes.get(doc.id);
-      component.viewDocument(doc);
+      const doc = { ...component.store.documents[0], fileName };
+      component.previews.toggle(doc);
+      const previewType = component.previews.types.get(doc.id);
+      component.previews.toggle(doc);
       return previewType;
     }
 
@@ -286,58 +289,60 @@ describe('ApplicationDetailDialogComponent', () => {
     it('viewDocument_secondCall_closesThePreviewAndFreesTheUrl', () => {
       create(details('PENDING'));
       adminService.downloadDocument.and.returnValue(of(downloadedBlob));
-      const doc = component.documents[0];
+      const doc = component.store.documents[0];
 
-      component.viewDocument(doc);
-      expect(component.documentPreviews.has(doc.id)).toBeTrue();
-      component.viewDocument(doc);
+      component.previews.toggle(doc);
+      expect(component.previews.urls.has(doc.id)).toBeTrue();
+      component.previews.toggle(doc);
 
-      expect(component.documentPreviews.has(doc.id)).toBeFalse();
+      expect(component.previews.urls.has(doc.id)).toBeFalse();
       expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:test');
     });
 
     it('retryPreview_afterAFailure_loadsAgain', () => {
       create(details('PENDING'));
       adminService.downloadDocument.and.returnValue(throwError(() => new Error('boom')));
-      const doc = component.documents[0];
+      const doc = component.store.documents[0];
 
-      component.viewDocument(doc);
-      expect(component.documentPreviewErrors.get(doc.id)).toBeTrue();
+      component.previews.toggle(doc);
+      expect(component.previews.errors.get(doc.id)).toBeTrue();
 
       adminService.downloadDocument.and.returnValue(of(downloadedBlob));
-      component.retryPreview(doc);
+      component.previews.retry(doc);
 
-      expect(component.documentPreviewErrors.get(doc.id)).toBeFalse();
-      expect(component.documentPreviewTypes.get(doc.id)).toBe('pdf');
+      expect(component.previews.errors.get(doc.id)).toBeFalse();
+      expect(component.previews.types.get(doc.id)).toBe('pdf');
     });
 
-    it('ngOnDestroy_freesOpenPreviews', () => {
+    it('destroy_freesOpenPreviews', () => {
       create(details('PENDING'));
       adminService.downloadDocument.and.returnValue(of(downloadedBlob));
-      component.viewDocument(component.documents[0]);
+      component.previews.toggle(component.store.documents[0]);
+      expect(component.previews.urls.size).toBe(1);
 
-      component.ngOnDestroy();
+      fixture.destroy();
 
-      expect(component.documentPreviews.size).toBe(0);
+      expect(component.previews.urls.size).toBe(0);
+      expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:test');
     });
   });
 
   describe('rejection', () => {
     it('toggleRejectionForm_closing_clearsTheReason', () => {
       create(details('PENDING'));
-      component.toggleRejectionForm();
-      component.rejectionForm.patchValue({ reason: 'A long enough reason' });
+      component.decisions.toggleRejectionForm();
+      component.decisions.rejectionForm.patchValue({ reason: 'A long enough reason' });
 
-      component.toggleRejectionForm();
+      component.decisions.toggleRejectionForm();
 
-      expect(component.showRejectionForm).toBeFalse();
-      expect(component.rejectionForm.value.reason).toBeNull();
+      expect(component.decisions.showRejectionForm).toBeFalse();
+      expect(component.decisions.rejectionForm.value.reason).toBeNull();
     });
 
     it('rejectApplication_noValidReason_callsNothing', () => {
       create(details('PENDING'));
 
-      component.rejectApplication();
+      component.decisions.rejectApplication();
 
       expect(adminService.updateApplicationStatus).not.toHaveBeenCalled();
     });
@@ -345,9 +350,9 @@ describe('ApplicationDetailDialogComponent', () => {
     it('rejectApplication_validReason_sendsItAndCloses', () => {
       create(details('PENDING'));
       adminService.updateApplicationStatus.and.returnValue(of({} as ApplicationResponse));
-      component.rejectionForm.patchValue({ reason: 'A long enough reason' });
+      component.decisions.rejectionForm.patchValue({ reason: 'A long enough reason' });
 
-      component.rejectApplication();
+      component.decisions.rejectApplication();
 
       expect(adminService.updateApplicationStatus).toHaveBeenCalledOnceWith(
         7,
@@ -364,12 +369,12 @@ describe('ApplicationDetailDialogComponent', () => {
     it('rejectApplication_backendFails_staysOpen', () => {
       create(details('PENDING'));
       adminService.updateApplicationStatus.and.returnValue(throwError(() => ({ error: {} })));
-      component.rejectionForm.patchValue({ reason: 'A long enough reason' });
+      component.decisions.rejectionForm.patchValue({ reason: 'A long enough reason' });
 
-      component.rejectApplication();
+      component.decisions.rejectApplication();
 
       expect(TestBed.inject(MatDialogRef).close).not.toHaveBeenCalled();
-      expect(component.isRejecting).toBeFalse();
+      expect(component.decisions.isRejecting).toBeFalse();
     });
   });
 
@@ -377,18 +382,18 @@ describe('ApplicationDetailDialogComponent', () => {
     it('approveApplication_documentsNotApproved_callsNothing', () => {
       create(details('UNDER_REVIEW'));
 
-      component.approveApplication();
+      component.decisions.approveApplication();
 
       expect(adminService.updateApplicationStatus).not.toHaveBeenCalled();
     });
 
     it('approveApplication_unsavedChanges_callsNothing', () => {
       create(details('UNDER_REVIEW', 'APPROVED'));
-      component.onDocumentStatusChange(component.documents[0], 'REJECTED');
-      component.documentChecklist =
-        component.applicationDetails!.requiredDocumentsChecklist.documents;
+      component.store.onDocumentStatusChange(component.store.documents[0], 'REJECTED');
+      component.store.documentChecklist =
+        component.store.applicationDetails!.requiredDocumentsChecklist.documents;
 
-      component.approveApplication();
+      component.decisions.approveApplication();
 
       expect(adminService.updateApplicationStatus).not.toHaveBeenCalled();
     });
@@ -399,7 +404,7 @@ describe('ApplicationDetailDialogComponent', () => {
         of({ id: 7, status: 'AWAITING_ALLOCATION' } as ApplicationResponse)
       );
 
-      component.approveApplication();
+      component.decisions.approveApplication();
 
       expect(applicationService.moveToAllocationPhase).not.toHaveBeenCalled();
       expect(TestBed.inject(MatDialogRef).close).toHaveBeenCalledOnceWith({
@@ -413,27 +418,27 @@ describe('ApplicationDetailDialogComponent', () => {
       create(details('UNDER_REVIEW', 'APPROVED'));
       adminService.updateApplicationStatus.and.returnValue(throwError(() => ({ error: {} })));
 
-      component.approveApplication();
+      component.decisions.approveApplication();
 
-      expect(component.applicationDetails!.status).toBe('UNDER_REVIEW');
-      expect(component.isApproving).toBeFalse();
+      expect(component.store.applicationDetails!.status).toBe('UNDER_REVIEW');
+      expect(component.decisions.isApproving).toBeFalse();
     });
 
     it('moveToAllocation_documentsNotApproved_callsNothing', () => {
       create(details('APPROVED'));
 
-      component.moveToAllocation();
+      component.decisions.moveToAllocation();
 
       expect(applicationService.moveToAllocationPhase).not.toHaveBeenCalled();
     });
 
     it('moveToAllocation_unsavedChanges_callsNothing', () => {
       create(details('APPROVED', 'APPROVED'));
-      component.onDocumentStatusChange(component.documents[0], 'REJECTED');
-      component.documentChecklist =
-        component.applicationDetails!.requiredDocumentsChecklist.documents;
+      component.store.onDocumentStatusChange(component.store.documents[0], 'REJECTED');
+      component.store.documentChecklist =
+        component.store.applicationDetails!.requiredDocumentsChecklist.documents;
 
-      component.moveToAllocation();
+      component.decisions.moveToAllocation();
 
       expect(applicationService.moveToAllocationPhase).not.toHaveBeenCalled();
     });
@@ -442,32 +447,32 @@ describe('ApplicationDetailDialogComponent', () => {
       create(details('APPROVED', 'APPROVED'));
       applicationService.moveToAllocationPhase.and.returnValue(throwError(() => ({ error: {} })));
 
-      component.moveToAllocation();
+      component.decisions.moveToAllocation();
 
       expect(TestBed.inject(MatDialogRef).close).not.toHaveBeenCalled();
-      expect(component.isMovingToAllocation).toBeFalse();
+      expect(component.decisions.isMovingToAllocation).toBeFalse();
     });
 
     it('closeDialog_unsavedChangesKept_staysOpen', () => {
       create(details('PENDING'));
-      component.onDocumentStatusChange(component.documents[0], 'APPROVED');
+      component.store.onDocumentStatusChange(component.store.documents[0], 'APPROVED');
       spyOn(fixture.debugElement.injector.get(MatDialog), 'open').and.returnValue({
         afterClosed: () => of(false),
       } as unknown as MatDialogRef<unknown>);
 
-      component.closeDialog();
+      component.decisions.closeDialog();
 
       expect(TestBed.inject(MatDialogRef).close).not.toHaveBeenCalled();
     });
 
     it('closeDialog_unsavedChangesDiscarded_closes', () => {
       create(details('PENDING'));
-      component.onDocumentStatusChange(component.documents[0], 'APPROVED');
+      component.store.onDocumentStatusChange(component.store.documents[0], 'APPROVED');
       spyOn(fixture.debugElement.injector.get(MatDialog), 'open').and.returnValue({
         afterClosed: () => of(true),
       } as unknown as MatDialogRef<unknown>);
 
-      component.closeDialog();
+      component.decisions.closeDialog();
 
       expect(TestBed.inject(MatDialogRef).close).toHaveBeenCalledOnceWith({
         action: 'closed',
@@ -531,9 +536,9 @@ describe('ApplicationDetailDialogComponent', () => {
       applicationService.markUnderReview.and.returnValue(
         of({ id: 7, status: 'UNDER_REVIEW' } as Application)
       );
-      component.markUnderReview();
+      component.decisions.markUnderReview();
 
-      component.closeDialog();
+      component.decisions.closeDialog();
 
       expect(TestBed.inject(MatDialogRef).close).toHaveBeenCalledOnceWith({
         action: 'saved',
@@ -545,7 +550,7 @@ describe('ApplicationDetailDialogComponent', () => {
     it('closeDialog_nothingMoved_reportsClosed', () => {
       create(details('PENDING'));
 
-      component.closeDialog();
+      component.decisions.closeDialog();
 
       expect(TestBed.inject(MatDialogRef).close).toHaveBeenCalledOnceWith({
         action: 'closed',
@@ -584,7 +589,7 @@ describe('ApplicationDetailDialogComponent', () => {
       create(details('UNDER_REVIEW'));
       answerReasonDialog(null);
 
-      component.requestChanges();
+      component.decisions.requestChanges();
 
       expect(applicationService.requestChanges).not.toHaveBeenCalled();
       expect(TestBed.inject(MatDialogRef).close).not.toHaveBeenCalled();
@@ -595,20 +600,20 @@ describe('ApplicationDetailDialogComponent', () => {
       answerReasonDialog('Proof of registration is for the wrong year');
       applicationService.requestChanges.and.returnValue(throwError(() => ({ error: {} })));
 
-      component.requestChanges();
+      component.decisions.requestChanges();
 
       expect(TestBed.inject(MatDialogRef).close).not.toHaveBeenCalled();
-      expect(component.isRequestingChanges).toBeFalse();
+      expect(component.decisions.isRequestingChanges).toBeFalse();
     });
 
     it('markUnderReview_backendFails_keepsTheStatus', () => {
       create(details('PENDING'));
       applicationService.markUnderReview.and.returnValue(throwError(() => ({ error: {} })));
 
-      component.markUnderReview();
+      component.decisions.markUnderReview();
 
-      expect(component.applicationDetails!.status).toBe('PENDING');
-      expect(component.isMarkingUnderReview).toBeFalse();
+      expect(component.store.applicationDetails!.status).toBe('PENDING');
+      expect(component.decisions.isMarkingUnderReview).toBeFalse();
     });
 
     it('nextStepHint_explainsEveryStatusWithoutADecision', () => {
@@ -622,18 +627,18 @@ describe('ApplicationDetailDialogComponent', () => {
         'CANCELLED',
       ];
       create(details('PENDING'));
-      expect(component.nextStepHint).toBeNull();
+      expect(component.decisions.nextStepHint).toBeNull();
 
       hinted.forEach((status) => {
-        component.applicationDetails = details(status);
-        expect(component.nextStepHint).withContext(status).toBeTruthy();
+        component.store.applicationDetails = details(status);
+        expect(component.decisions.nextStepHint).withContext(status).toBeTruthy();
       });
     });
 
     it('requestChanges_unsavedDocumentChanges_isDisabled', () => {
       create(details('UNDER_REVIEW'));
 
-      component.onDocumentStatusChange(component.documents[0], 'REJECTED');
+      component.store.onDocumentStatusChange(component.store.documents[0], 'REJECTED');
 
       expect(footerButton(REQUEST)!.disabled).toBeTrue();
     });
@@ -697,7 +702,7 @@ describe('ApplicationDetailDialogComponent', () => {
         create(details(status));
 
         expect(!!footerButton('Save Progress')).toBe(!isClosed);
-        expect(component.canReviewDocuments).toBe(!isClosed);
+        expect(component.store.canReviewDocuments).toBe(!isClosed);
       });
     });
 
@@ -713,7 +718,7 @@ describe('ApplicationDetailDialogComponent', () => {
       footerButton('Approve Application')!.click();
 
       expect(TestBed.inject(MatDialogRef).close).not.toHaveBeenCalled();
-      expect(component.applicationDetails!.status).toBe('APPROVED');
+      expect(component.store.applicationDetails!.status).toBe('APPROVED');
       expect(footerButton('Approve Application')).toBeUndefined();
       expect(footerButton(MOVE)!.disabled).toBeFalse();
       expect(footerButton('Reject')).toBeDefined();
@@ -729,7 +734,7 @@ describe('ApplicationDetailDialogComponent', () => {
         of({ id: 7 } as Application)
       );
 
-      component.approveApplication();
+      component.decisions.approveApplication();
       footerButton(MOVE)!.click();
 
       expect(applicationService.moveToAllocationPhase).toHaveBeenCalledTimes(2);
@@ -746,9 +751,9 @@ describe('ApplicationDetailDialogComponent', () => {
         of({ id: 7, status: 'APPROVED' } as ApplicationResponse)
       );
       applicationService.moveToAllocationPhase.and.returnValue(throwError(() => ({ error: {} })));
-      component.approveApplication();
+      component.decisions.approveApplication();
 
-      component.closeDialog();
+      component.decisions.closeDialog();
 
       expect(TestBed.inject(MatDialogRef).close).toHaveBeenCalledOnceWith({
         action: 'saved',

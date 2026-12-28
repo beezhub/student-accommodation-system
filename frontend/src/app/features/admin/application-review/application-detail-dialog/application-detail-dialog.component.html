@@ -5,8 +5,8 @@
   <!-- Header -->
   <div mat-dialog-title class="dialog-header">
     <div class="header-main">
-      <div class="student-avatar" *ngIf="student && !isLoading">{{ getInitials() }}</div>
-      <div class="student-avatar-placeholder" *ngIf="!student || isLoading">
+      <div class="student-avatar" *ngIf="store.student && !store.isLoading">{{ getInitials() }}</div>
+      <div class="student-avatar-placeholder" *ngIf="!store.student || store.isLoading">
         <mat-icon aria-hidden="true">person</mat-icon>
       </div>
 
@@ -14,40 +14,40 @@
         <div class="header-title-row">
           <h2>Application Review</h2>
           <app-modern-status-badge
-            *ngIf="applicationDetails"
-            [status]="applicationDetails.status">
+            *ngIf="store.applicationDetails"
+            [status]="store.applicationDetails.status">
           </app-modern-status-badge>
-          <app-application-flags *ngIf="applicationDetails"
-            [expired]="applicationDetails.hasExpiredDocuments"
-            [returning]="applicationDetails.isReturning"></app-application-flags>
+          <app-application-flags *ngIf="store.applicationDetails"
+            [expired]="store.applicationDetails.hasExpiredDocuments"
+            [returning]="store.applicationDetails.isReturning"></app-application-flags>
         </div>
-        <div class="header-meta" *ngIf="applicationDetails && student">
-          <span class="app-code">{{ applicationDetails.applicationCode }}</span>
+        <div class="header-meta" *ngIf="store.applicationDetails && store.student">
+          <span class="app-code">{{ store.applicationDetails.applicationCode }}</span>
           <span class="sep">·</span>
-          <span class="student-name">{{ student.firstName }} {{ student.lastName }}</span>
+          <span class="student-name">{{ store.student.firstName }} {{ store.student.lastName }}</span>
           <span class="sep">·</span>
-          <span class="meta-date">{{ formatDate(applicationDetails.applicationDate) }}</span>
+          <span class="meta-date">{{ formatDate(store.applicationDetails.applicationDate) }}</span>
         </div>
       </div>
     </div>
 
     <div class="header-actions">
-      <div class="stats-chips" *ngIf="applicationDetails && !isLoading">
+      <div class="stats-chips" *ngIf="store.applicationDetails && !store.isLoading">
         <div class="stat-chip docs-chip">
           <mat-icon aria-hidden="true">folder_open</mat-icon>
-          <span>{{ documents.length }} docs</span>
+          <span>{{ store.documents.length }} docs</span>
         </div>
-        <div class="stat-chip checklist-chip" [class.complete]="allRequiredApproved">
-          <mat-icon aria-hidden="true">{{ allRequiredApproved ? 'check_circle' : 'pending_actions' }}</mat-icon>
-          <span>{{ requiredApprovedCount }}/{{ requiredTotalCount }}</span>
+        <div class="stat-chip checklist-chip" [class.complete]="store.allRequiredApproved">
+          <mat-icon aria-hidden="true">{{ store.allRequiredApproved ? 'check_circle' : 'pending_actions' }}</mat-icon>
+          <span>{{ store.requiredApprovedCount }}/{{ store.requiredTotalCount }}</span>
         </div>
-        <div class="stat-chip unsaved-chip" *ngIf="hasUnsavedChanges()">
+        <div class="stat-chip unsaved-chip" *ngIf="store.hasUnsavedChanges()">
           <mat-icon aria-hidden="true">edit_note</mat-icon>
           <span>Unsaved</span>
         </div>
       </div>
 
-      <button mat-icon-button (click)="closeDialog()" class="close-btn" aria-label="Close dialog">
+      <button mat-icon-button (click)="decisions.closeDialog()" class="close-btn" aria-label="Close dialog">
         <mat-icon aria-hidden="true">close</mat-icon>
       </button>
     </div>
@@ -55,51 +55,51 @@
 
   <mat-dialog-content>
     <!-- Loading State -->
-    <div *ngIf="isLoading" class="loading-container">
+    <div *ngIf="store.isLoading" class="loading-container">
       <mat-spinner diameter="40"></mat-spinner>
       <p>Loading application details…</p>
     </div>
 
     <!-- Error State -->
-    <div *ngIf="loadError && !isLoading" class="error-container">
+    <div *ngIf="store.loadError && !store.isLoading" class="error-container">
       <div class="error-icon-wrap">
         <mat-icon aria-hidden="true">error_outline</mat-icon>
       </div>
-      <p class="error-message">{{ loadError }}</p>
-      <button mat-stroked-button (click)="loadApplicationDetails()">
+      <p class="error-message">{{ store.loadError }}</p>
+      <button mat-stroked-button (click)="store.loadApplicationDetails()">
         <mat-icon aria-hidden="true">refresh</mat-icon>
         Retry
       </button>
     </div>
 
     <!-- Main Content -->
-    <div *ngIf="!isLoading && !loadError && applicationDetails" class="dialog-body">
+    <div *ngIf="!store.isLoading && !store.loadError && store.applicationDetails" class="dialog-body">
 
       <!-- Where the application stands, when the footer has no decision to offer -->
-      @if (nextStepHint || applicationDetails.remarks) {
+      @if (decisions.nextStepHint || store.applicationDetails.remarks) {
         <div class="review-note" role="status">
-          @if (nextStepHint) {
-            <p>{{ nextStepHint }}</p>
+          @if (decisions.nextStepHint) {
+            <p>{{ decisions.nextStepHint }}</p>
           }
-          @if (applicationDetails.remarks) {
-            <p><strong>Last reviewer note:</strong> {{ applicationDetails.remarks }}</p>
+          @if (store.applicationDetails.remarks) {
+            <p><strong>Last reviewer note:</strong> {{ store.applicationDetails.remarks }}</p>
           }
         </div>
       }
 
       <!-- Rejection Banner (inline, top of body) -->
-      @if (showRejectionForm) {
+      @if (decisions.showRejectionForm) {
         <div class="rejection-banner">
           <div class="rejection-banner-header">
             <div class="rejection-banner-title">
               <mat-icon aria-hidden="true">block</mat-icon>
               <span>Reject Application</span>
             </div>
-            <button mat-icon-button (click)="toggleRejectionForm()" class="rejection-close" aria-label="Cancel rejection">
+            <button mat-icon-button (click)="decisions.toggleRejectionForm()" class="rejection-close" aria-label="Cancel rejection">
               <mat-icon aria-hidden="true">close</mat-icon>
             </button>
           </div>
-          <form [formGroup]="rejectionForm" class="rejection-form">
+          <form [formGroup]="decisions.rejectionForm" class="rejection-form">
             <mat-form-field appearance="outline" class="rejection-field">
               <mat-label>Reason for rejection</mat-label>
               <textarea
@@ -109,19 +109,19 @@
                 rows="3"
                 maxlength="500">
               </textarea>
-              <mat-hint align="end">{{ rejectionForm.get('reason')?.value?.length || 0 }}/500</mat-hint>
-              <mat-error *ngIf="rejectionForm.get('reason')?.hasError('required')">Reason is required</mat-error>
-              <mat-error *ngIf="rejectionForm.get('reason')?.hasError('minlength')">Minimum 10 characters</mat-error>
+              <mat-hint align="end">{{ decisions.rejectionForm.get('reason')?.value?.length || 0 }}/500</mat-hint>
+              <mat-error *ngIf="decisions.rejectionForm.get('reason')?.hasError('required')">Reason is required</mat-error>
+              <mat-error *ngIf="decisions.rejectionForm.get('reason')?.hasError('minlength')">Minimum 10 characters</mat-error>
             </mat-form-field>
             <div class="rejection-submit-row">
-              <button mat-button (click)="toggleRejectionForm()">Cancel</button>
+              <button mat-button (click)="decisions.toggleRejectionForm()">Cancel</button>
               <button
                 mat-raised-button
                 color="warn"
-                (click)="rejectApplication()"
-                [disabled]="rejectionForm.invalid || isRejecting">
-                <mat-spinner *ngIf="isRejecting" diameter="18"></mat-spinner>
-                <span *ngIf="!isRejecting">Confirm Rejection</span>
+                (click)="decisions.rejectApplication()"
+                [disabled]="decisions.rejectionForm.invalid || decisions.isRejecting">
+                <mat-spinner *ngIf="decisions.isRejecting" diameter="18"></mat-spinner>
+                <span *ngIf="!decisions.isRejecting">Confirm Rejection</span>
               </button>
             </div>
           </form>
@@ -145,38 +145,38 @@
                 <span class="section-dot blue" aria-hidden="true"></span>
                 Student Profile
               </div>
-              <div class="info-grid" *ngIf="student">
+              <div class="info-grid" *ngIf="store.student">
                 <div class="info-item">
                   <span class="info-label">Full Name</span>
-                  <span class="info-value">{{ student.fullName || (student.firstName + ' ' + student.lastName) }}</span>
+                  <span class="info-value">{{ store.student.fullName || (store.student.firstName + ' ' + store.student.lastName) }}</span>
                 </div>
                 <div class="info-item">
                   <span class="info-label">Email</span>
-                  <span class="info-value">{{ student.email }}</span>
+                  <span class="info-value">{{ store.student.email }}</span>
                 </div>
                 <div class="info-item">
                   <span class="info-label">Phone</span>
-                  <span class="info-value">{{ student.phoneNumber || '—' }}</span>
+                  <span class="info-value">{{ store.student.phoneNumber || '—' }}</span>
                 </div>
                 <div class="info-item">
                   <span class="info-label">Student Number</span>
-                  <span class="info-value mono">{{ student.studentNumber }}</span>
+                  <span class="info-value mono">{{ store.student.studentNumber }}</span>
                 </div>
                 <div class="info-item">
                   <span class="info-label">Gender</span>
-                  <span class="info-value">{{ student.gender || '—' }}</span>
+                  <span class="info-value">{{ store.student.gender || '—' }}</span>
                 </div>
                 <div class="info-item">
                   <span class="info-label">Institution</span>
-                  <span class="info-value">{{ student.institutionName || '—' }}</span>
+                  <span class="info-value">{{ store.student.institutionName || '—' }}</span>
                 </div>
                 <div class="info-item">
                   <span class="info-label">Year of Study</span>
-                  <span class="info-value">{{ student.yearOfStudy || '—' }}</span>
+                  <span class="info-value">{{ store.student.yearOfStudy || '—' }}</span>
                 </div>
-                <div class="info-item full" *ngIf="student.specialRequirements">
+                <div class="info-item full" *ngIf="store.student.specialRequirements">
                   <span class="info-label">Special Requirements</span>
-                  <span class="info-value special-req">{{ student.specialRequirements }}</span>
+                  <span class="info-value special-req">{{ store.student.specialRequirements }}</span>
                 </div>
               </div>
             </div>
@@ -186,33 +186,33 @@
               <div class="section-label">
                 <span class="section-dot purple" aria-hidden="true"></span>
                 Application Preferences
-                <span class="section-meta">Submitted {{ formatDate(applicationDetails?.applicationDate) }}</span>
+                <span class="section-meta">Submitted {{ formatDate(store.applicationDetails?.applicationDate) }}</span>
               </div>
               <div class="info-grid">
                 <div class="info-item">
                   <span class="info-label">Preferred Building</span>
-                  <span class="info-value">{{ applicationDetails.preferredBuildingName || 'Any Building' }}</span>
+                  <span class="info-value">{{ store.applicationDetails.preferredBuildingName || 'Any Building' }}</span>
                 </div>
                 <div class="info-item">
                   <span class="info-label">Course</span>
-                  <span class="info-value">{{ applicationDetails.courseName || '—' }}</span>
+                  <span class="info-value">{{ store.applicationDetails.courseName || '—' }}</span>
                 </div>
                 <div class="info-item">
                   <span class="info-label">Institution</span>
-                  <span class="info-value">{{ applicationDetails.institutionName || '—' }}</span>
+                  <span class="info-value">{{ store.applicationDetails.institutionName || '—' }}</span>
                 </div>
                 <div class="info-item">
                   <span class="info-label">Accessibility</span>
                   <span class="info-value">
-                    <span class="accessibility-tag" [class.yes]="applicationDetails.requiresAccessibility">
-                      <mat-icon aria-hidden="true">{{ applicationDetails.requiresAccessibility ? 'accessible' : 'accessible_forward' }}</mat-icon>
-                      {{ applicationDetails.requiresAccessibility ? 'Required' : 'Not required' }}
+                    <span class="accessibility-tag" [class.yes]="store.applicationDetails.requiresAccessibility">
+                      <mat-icon aria-hidden="true">{{ store.applicationDetails.requiresAccessibility ? 'accessible' : 'accessible_forward' }}</mat-icon>
+                      {{ store.applicationDetails.requiresAccessibility ? 'Required' : 'Not required' }}
                     </span>
                   </span>
                 </div>
-                <div class="info-item full" *ngIf="applicationDetails.specialRequirements">
+                <div class="info-item full" *ngIf="store.applicationDetails.specialRequirements">
                   <span class="info-label">Special Requirements</span>
-                  <span class="info-value special-req">{{ applicationDetails.specialRequirements }}</span>
+                  <span class="info-value special-req">{{ store.applicationDetails.specialRequirements }}</span>
                 </div>
               </div>
             </div>
@@ -225,37 +225,37 @@
           <ng-template mat-tab-label>
             <mat-icon class="tab-icon" aria-hidden="true">folder_open</mat-icon>
             Documents
-            <span class="tab-count-badge" [class.complete]="allRequiredApproved">
-              {{ requiredApprovedCount }}/{{ requiredTotalCount }}
+            <span class="tab-count-badge" [class.complete]="store.allRequiredApproved">
+              {{ store.requiredApprovedCount }}/{{ store.requiredTotalCount }}
             </span>
           </ng-template>
           <div class="tab-pane">
 
             <!-- Progress Banner -->
-            <div class="progress-banner" [class.complete]="allRequiredApproved">
+            <div class="progress-banner" [class.complete]="store.allRequiredApproved">
               <div class="progress-banner-content">
                 <div class="progress-banner-text">
                   <span class="progress-title">
-                    {{ allRequiredApproved ? 'All required documents approved' : 'Document review in progress' }}
+                    {{ store.allRequiredApproved ? 'All required documents approved' : 'Document review in progress' }}
                   </span>
                   <span class="progress-sub">
-                    {{ requiredApprovedCount }} of {{ requiredTotalCount }} required documents approved
+                    {{ store.requiredApprovedCount }} of {{ store.requiredTotalCount }} required documents approved
                   </span>
                 </div>
-                <span class="progress-percent" aria-label="Progress percentage">{{ checklistProgress | number:'1.0-0' }}%</span>
+                <span class="progress-percent" aria-label="Progress percentage">{{ store.checklistProgress | number:'1.0-0' }}%</span>
               </div>
               <mat-progress-bar
                 mode="determinate"
-                [value]="checklistProgress"
-                [color]="allRequiredApproved ? 'primary' : 'accent'"
+                [value]="store.checklistProgress"
+                [color]="store.allRequiredApproved ? 'primary' : 'accent'"
                 aria-label="Document approval progress">
               </mat-progress-bar>
             </div>
 
             <!-- Checklist Pills -->
-            <div class="checklist-chips-row" *ngIf="documentChecklist.length > 0" role="list" aria-label="Document checklist">
+            <div class="checklist-chips-row" *ngIf="store.documentChecklist.length > 0" role="list" aria-label="Document checklist">
               <div
-                *ngFor="let item of documentChecklist"
+                *ngFor="let item of store.documentChecklist"
                 class="checklist-pill"
                 [class]="'status-' + getChecklistClass(item)"
                 role="listitem"
@@ -267,29 +267,29 @@
             </div>
 
             <!-- Documents List -->
-            <div class="section-label" *ngIf="documents.length > 0">
+            <div class="section-label" *ngIf="store.documents.length > 0">
               <span class="section-dot blue" aria-hidden="true"></span>
               Uploaded Documents
-              <span class="section-meta">{{ documents.length }} file{{ documents.length !== 1 ? 's' : '' }}</span>
+              <span class="section-meta">{{ store.documents.length }} file{{ store.documents.length !== 1 ? 's' : '' }}</span>
             </div>
 
-            <div *ngIf="documents.length === 0" class="empty-docs">
+            <div *ngIf="store.documents.length === 0" class="empty-docs">
               <mat-icon aria-hidden="true">cloud_upload</mat-icon>
               <span>No documents uploaded yet</span>
             </div>
 
-            <mat-accordion *ngIf="documents.length > 0" class="documents-accordion">
+            <mat-accordion *ngIf="store.documents.length > 0" class="documents-accordion">
               <mat-expansion-panel
-                *ngFor="let doc of documents"
+                *ngFor="let doc of store.documents"
                 [expanded]="expandedDocumentId === doc.id"
                 (opened)="toggleDocumentExpanded(doc.id)"
                 (closed)="expandedDocumentId === doc.id && toggleDocumentExpanded(doc.id)"
                 class="doc-panel"
-                [class]="'doc-status-' + getDocumentCurrentStatus(doc).toLowerCase()">
+                [class]="'doc-status-' + store.getDocumentCurrentStatus(doc).toLowerCase()">
 
                 <mat-expansion-panel-header class="doc-panel-header">
                   <mat-panel-title class="doc-panel-title">
-                    <span class="doc-status-dot" [class]="'dot-' + getDocumentCurrentStatus(doc).toLowerCase()" aria-hidden="true"></span>
+                    <span class="doc-status-dot" [class]="'dot-' + store.getDocumentCurrentStatus(doc).toLowerCase()" aria-hidden="true"></span>
                     <mat-icon class="doc-file-icon" aria-hidden="true">description</mat-icon>
                     <span class="doc-filename">{{ doc.fileName }}</span>
                   </mat-panel-title>
@@ -300,7 +300,7 @@
                         {{ doc.expired ? 'Expired' : 'Expires' }} {{ doc.expiryDate | date: 'd MMM y' }}
                       </span>
                     }
-                    <app-modern-status-badge [status]="getDocumentCurrentStatus(doc)" size="sm" />
+                    <app-modern-status-badge [status]="store.getDocumentCurrentStatus(doc)" size="sm" />
                   </mat-panel-description>
                 </mat-expansion-panel-header>
 
@@ -317,42 +317,42 @@
                   </div>
 
                   <div class="doc-action-row">
-                    <button mat-stroked-button (click)="viewDocument(doc)" class="doc-action-btn">
-                      <mat-icon aria-hidden="true">{{ documentPreviews.has(doc.id) ? 'visibility_off' : 'visibility' }}</mat-icon>
-                      {{ documentPreviews.has(doc.id) ? 'Hide' : 'Preview' }}
+                    <button mat-stroked-button (click)="previews.toggle(doc)" class="doc-action-btn">
+                      <mat-icon aria-hidden="true">{{ previews.urls.has(doc.id) ? 'visibility_off' : 'visibility' }}</mat-icon>
+                      {{ previews.urls.has(doc.id) ? 'Hide' : 'Preview' }}
                     </button>
-                    <button mat-stroked-button (click)="downloadDocument(doc)" class="doc-action-btn">
+                    <button mat-stroked-button (click)="previews.download(doc)" class="doc-action-btn">
                       <mat-icon aria-hidden="true">download</mat-icon>
                       Download
                     </button>
 
-                    <div class="status-selector" *ngIf="canReviewDocuments">
+                    <div class="status-selector" *ngIf="store.canReviewDocuments">
                       <span class="status-selector-label">Set Status</span>
                       <div class="status-buttons" role="group" [attr.aria-label]="'Status for ' + doc.fileName">
                         <button
                           mat-stroked-button
                           class="status-btn approved"
-                          [class.active]="getDocumentCurrentStatus(doc) === 'APPROVED'"
-                          (click)="onDocumentStatusChange(doc, 'APPROVED')"
-                          [attr.aria-pressed]="getDocumentCurrentStatus(doc) === 'APPROVED'">
+                          [class.active]="store.getDocumentCurrentStatus(doc) === 'APPROVED'"
+                          (click)="store.onDocumentStatusChange(doc, 'APPROVED')"
+                          [attr.aria-pressed]="store.getDocumentCurrentStatus(doc) === 'APPROVED'">
                           <mat-icon aria-hidden="true">check_circle</mat-icon>
                           Approve
                         </button>
                         <button
                           mat-stroked-button
                           class="status-btn pending"
-                          [class.active]="getDocumentCurrentStatus(doc) === 'PENDING'"
-                          (click)="onDocumentStatusChange(doc, 'PENDING')"
-                          [attr.aria-pressed]="getDocumentCurrentStatus(doc) === 'PENDING'">
+                          [class.active]="store.getDocumentCurrentStatus(doc) === 'PENDING'"
+                          (click)="store.onDocumentStatusChange(doc, 'PENDING')"
+                          [attr.aria-pressed]="store.getDocumentCurrentStatus(doc) === 'PENDING'">
                           <mat-icon aria-hidden="true">hourglass_empty</mat-icon>
                           Pending
                         </button>
                         <button
                           mat-stroked-button
                           class="status-btn rejected"
-                          [class.active]="getDocumentCurrentStatus(doc) === 'REJECTED'"
-                          (click)="onDocumentStatusChange(doc, 'REJECTED')"
-                          [attr.aria-pressed]="getDocumentCurrentStatus(doc) === 'REJECTED'">
+                          [class.active]="store.getDocumentCurrentStatus(doc) === 'REJECTED'"
+                          (click)="store.onDocumentStatusChange(doc, 'REJECTED')"
+                          [attr.aria-pressed]="store.getDocumentCurrentStatus(doc) === 'REJECTED'">
                           <mat-icon aria-hidden="true">cancel</mat-icon>
                           Reject
                         </button>
@@ -361,30 +361,30 @@
                   </div>
 
                   <!-- Document Preview -->
-                  @if (documentPreviews.has(doc.id)) {
+                  @if (previews.urls.has(doc.id)) {
                     <div class="document-preview-section">
-                      @if (documentLoadingStates.get(doc.id)) {
+                      @if (previews.loading.get(doc.id)) {
                         <div class="preview-loading">
                           <mat-spinner diameter="32"></mat-spinner>
                           <span>Loading preview…</span>
                         </div>
                       }
-                      @if (documentPreviewErrors.get(doc.id) && !documentLoadingStates.get(doc.id)) {
+                      @if (previews.errors.get(doc.id) && !previews.loading.get(doc.id)) {
                         <div class="preview-error">
                           <mat-icon aria-hidden="true">error_outline</mat-icon>
                           <span>Failed to load preview</span>
-                          <button mat-stroked-button (click)="retryPreview(doc)">
+                          <button mat-stroked-button (click)="previews.retry(doc)">
                             <mat-icon aria-hidden="true">refresh</mat-icon>
                             Retry
                           </button>
                         </div>
                       }
-                      @if (!documentLoadingStates.get(doc.id) && !documentPreviewErrors.get(doc.id) && documentPreviews.get(doc.id)) {
+                      @if (!previews.loading.get(doc.id) && !previews.errors.get(doc.id) && previews.urls.get(doc.id)) {
                         <div class="preview-container">
-                          @if (documentPreviewTypes.get(doc.id) === 'pdf') {
-                            <iframe [src]="documentPreviews.get(doc.id)" class="pdf-preview" title="Document PDF preview"></iframe>
-                          } @else if (documentPreviewTypes.get(doc.id) === 'image') {
-                            <img [src]="documentPreviews.get(doc.id)" alt="Document preview" class="image-preview">
+                          @if (previews.types.get(doc.id) === 'pdf') {
+                            <iframe [src]="previews.urls.get(doc.id)" class="pdf-preview" title="Document PDF preview"></iframe>
+                          } @else if (previews.types.get(doc.id) === 'image') {
+                            <img [src]="previews.urls.get(doc.id)" alt="Document preview" class="image-preview">
                           } @else {
                             <div class="preview-unsupported">
                               <mat-icon aria-hidden="true">description</mat-icon>
@@ -409,7 +409,7 @@
                   @if (expandedCommentsId === doc.id) {
                     <app-document-comment-section
                       [documentId]="doc.id"
-                      [prefillRejectionMessage]="getDocumentCurrentStatus(doc) === 'REJECTED'">
+                      [prefillRejectionMessage]="store.getDocumentCurrentStatus(doc) === 'REJECTED'">
                     </app-document-comment-section>
                   }
                 </div>
@@ -417,7 +417,7 @@
             </mat-accordion>
 
             <!-- Unsaved changes banner -->
-            <div *ngIf="hasUnsavedChanges()" class="unsaved-banner" role="status">
+            <div *ngIf="store.hasUnsavedChanges()" class="unsaved-banner" role="status">
               <mat-icon aria-hidden="true">edit_note</mat-icon>
               <span>You have unsaved document status changes</span>
             </div>
@@ -430,12 +430,12 @@
   </mat-dialog-content>
 
   <!-- Footer Actions -->
-  <mat-dialog-actions *ngIf="!isLoading && !loadError">
+  <mat-dialog-actions *ngIf="!store.isLoading && !store.loadError">
     <button
       mat-button
-      (click)="toggleRejectionForm()"
-      [disabled]="isBusy || showRejectionForm"
-      *ngIf="canReject"
+      (click)="decisions.toggleRejectionForm()"
+      [disabled]="decisions.isBusy || decisions.showRejectionForm"
+      *ngIf="decisions.canReject"
       class="footer-btn reject-btn">
       <mat-icon aria-hidden="true">block</mat-icon>
       Reject
@@ -443,13 +443,13 @@
 
     <button
       mat-stroked-button
-      (click)="requestChanges()"
-      [disabled]="hasUnsavedChanges() || isBusy"
-      [matTooltip]="hasUnsavedChanges() ? 'Save your progress first' : ''"
-      *ngIf="canRequestChanges"
+      (click)="decisions.requestChanges()"
+      [disabled]="store.hasUnsavedChanges() || decisions.isBusy"
+      [matTooltip]="store.hasUnsavedChanges() ? 'Save your progress first' : ''"
+      *ngIf="decisions.canRequestChanges"
       class="footer-btn">
-      <mat-spinner *ngIf="isRequestingChanges" diameter="18"></mat-spinner>
-      <mat-icon *ngIf="!isRequestingChanges" aria-hidden="true">edit_note</mat-icon>
+      <mat-spinner *ngIf="decisions.isRequestingChanges" diameter="18"></mat-spinner>
+      <mat-icon *ngIf="!decisions.isRequestingChanges" aria-hidden="true">edit_note</mat-icon>
       Request Changes
     </button>
 
@@ -457,47 +457,47 @@
 
     <button
       mat-stroked-button
-      (click)="saveProgress()"
-      [disabled]="!hasUnsavedChanges() || isBusy"
-      *ngIf="canReviewDocuments"
+      (click)="store.saveProgress()"
+      [disabled]="!store.hasUnsavedChanges() || decisions.isBusy"
+      *ngIf="store.canReviewDocuments"
       class="footer-btn save-btn">
-      <mat-spinner *ngIf="isSaving" diameter="18"></mat-spinner>
-      <mat-icon *ngIf="!isSaving" aria-hidden="true">save</mat-icon>
+      <mat-spinner *ngIf="store.isSaving" diameter="18"></mat-spinner>
+      <mat-icon *ngIf="!store.isSaving" aria-hidden="true">save</mat-icon>
       Save Progress
     </button>
 
     <button
       mat-stroked-button
-      (click)="markUnderReview()"
-      [disabled]="isBusy"
-      *ngIf="canMarkUnderReview"
+      (click)="decisions.markUnderReview()"
+      [disabled]="decisions.isBusy"
+      *ngIf="decisions.canMarkUnderReview"
       class="footer-btn">
-      <mat-spinner *ngIf="isMarkingUnderReview" diameter="18"></mat-spinner>
-      <mat-icon *ngIf="!isMarkingUnderReview" aria-hidden="true">rate_review</mat-icon>
+      <mat-spinner *ngIf="decisions.isMarkingUnderReview" diameter="18"></mat-spinner>
+      <mat-icon *ngIf="!decisions.isMarkingUnderReview" aria-hidden="true">rate_review</mat-icon>
       Mark Under Review
     </button>
 
     <button
       mat-raised-button
-      (click)="approveApplication()"
-      [disabled]="!allRequiredApproved || hasUnsavedChanges() || isBusy"
-      [matTooltip]="!allRequiredApproved ? 'All required documents must be approved first' : (hasUnsavedChanges() ? 'Save your progress first' : '')"
-      *ngIf="applicationDetails?.status === 'PENDING' || applicationDetails?.status === 'UNDER_REVIEW'"
+      (click)="decisions.approveApplication()"
+      [disabled]="!store.allRequiredApproved || store.hasUnsavedChanges() || decisions.isBusy"
+      [matTooltip]="!store.allRequiredApproved ? 'All required documents must be approved first' : (store.hasUnsavedChanges() ? 'Save your progress first' : '')"
+      *ngIf="store.applicationDetails?.status === 'PENDING' || store.applicationDetails?.status === 'UNDER_REVIEW'"
       class="footer-btn approve-btn">
-      <mat-spinner *ngIf="isApproving" diameter="18"></mat-spinner>
-      <mat-icon *ngIf="!isApproving" aria-hidden="true">check_circle</mat-icon>
+      <mat-spinner *ngIf="decisions.isApproving" diameter="18"></mat-spinner>
+      <mat-icon *ngIf="!decisions.isApproving" aria-hidden="true">check_circle</mat-icon>
       Approve Application
     </button>
 
     <button
       mat-raised-button
-      (click)="moveToAllocation()"
-      [disabled]="!allRequiredApproved || hasUnsavedChanges() || isBusy"
-      [matTooltip]="!allRequiredApproved ? 'All required documents must be approved first' : (hasUnsavedChanges() ? 'Save your progress first' : '')"
-      *ngIf="canMoveToAllocation"
+      (click)="decisions.moveToAllocation()"
+      [disabled]="!store.allRequiredApproved || store.hasUnsavedChanges() || decisions.isBusy"
+      [matTooltip]="!store.allRequiredApproved ? 'All required documents must be approved first' : (store.hasUnsavedChanges() ? 'Save your progress first' : '')"
+      *ngIf="decisions.canMoveToAllocation"
       class="footer-btn approve-btn">
-      <mat-spinner *ngIf="isMovingToAllocation" diameter="18"></mat-spinner>
-      <mat-icon *ngIf="!isMovingToAllocation" aria-hidden="true">arrow_forward</mat-icon>
+      <mat-spinner *ngIf="decisions.isMovingToAllocation" diameter="18"></mat-spinner>
+      <mat-icon *ngIf="!decisions.isMovingToAllocation" aria-hidden="true">arrow_forward</mat-icon>
       Move to Allocation
     </button>
   </mat-dialog-actions>

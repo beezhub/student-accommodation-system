@@ -35,21 +35,18 @@ import { MatTooltipModule } from '@angular/material/tooltip';
 import { MatDialog } from '@angular/material/dialog';
 import { confirmAction } from '../../../shared/components/confirm-dialog/confirm-dialog.component';
 import { User } from '../../../core/models/user.model';
-import { DocumentData, DocumentExpiry, DocumentPreview } from '../../../core/models/document.model';
+import { DocumentExpiry, DocumentPreview } from '../../../core/models/document.model';
 import { DocumentExpiryNoticeComponent } from './document-expiry-notice/document-expiry-notice.component';
 import { PICKED_BUILDINGS_PARAM, pickedBuildingIds } from './picked-buildings';
+import {
+  DocumentSlot,
+  buildSlots,
+  formatFileSize,
+  slotForType,
+  slotPreview,
+} from './document-slots';
 
-/** Merged view of a document type slot — either empty or populated by an uploaded document. */
-export interface DocumentSlot {
-  typeId: number;
-  typeName: string;
-  isRequired: boolean;
-  documentId: number | null;
-  documentName: string | null;
-  status: 'NOT_UPLOADED' | 'PENDING' | 'APPROVED' | 'REJECTED';
-  uploadDate: string | null;
-  fileSize: string | null;
-}
+export type { DocumentSlot } from './document-slots';
 
 @Component({
   selector: 'app-documents',
@@ -97,7 +94,9 @@ export class DocumentsComponent implements OnInit {
 
   showUploadModal = false;
   selectedFile: File | null = null;
-  uploadForm: FormGroup;
+  uploadForm: FormGroup = this.fb.group({
+    documentType: ['', Validators.required],
+  });
   /** The slot being targeted for upload/replace. */
   activeSlot: DocumentSlot | null = null;
 
@@ -114,12 +113,6 @@ export class DocumentsComponent implements OnInit {
   slots: DocumentSlot[] = [];
 
   allDocumentTypes: DocumentType[] = [];
-
-  constructor() {
-    this.uploadForm = this.fb.group({
-      documentType: ['', Validators.required],
-    });
-  }
 
   ngOnInit() {
     this.currentUser = this.authService.currentUserValue;
@@ -140,7 +133,7 @@ export class DocumentsComponent implements OnInit {
         this.documentService.getUploadedDocuments().subscribe({
           next: (docs) => {
             this.isLoading = false;
-            this.buildSlots(docs);
+            this.slots = buildSlots(this.allDocumentTypes, docs);
             this.cdr.markForCheck();
           },
           error: (err) => {
@@ -158,45 +151,6 @@ export class DocumentsComponent implements OnInit {
     });
   }
 
-  private buildSlots(uploadedDocs: DocumentData[]): void {
-    // Index uploaded docs by documentTypeId. Coerce to Number — the document-type
-    // API returns ids as strings while the documents API returns them as numbers.
-    const docByTypeId = new Map<number, DocumentData>();
-    for (const doc of uploadedDocs) {
-      const key = doc.documentTypeId != null ? Number(doc.documentTypeId) : null;
-      if (key != null) {
-        docByTypeId.set(key, doc);
-      }
-    }
-
-    // Build a slot per document type
-    this.slots = this.allDocumentTypes.map((type) => {
-      const uploaded = docByTypeId.get(Number(type.id));
-      if (uploaded) {
-        return {
-          typeId: type.id,
-          typeName: type.name,
-          isRequired: type.isRequired ?? false,
-          documentId: uploaded.id,
-          documentName: uploaded.documentName,
-          status: (uploaded.documentStatus as DocumentSlot['status']) ?? 'PENDING',
-          uploadDate: uploaded.uploadDate ?? null,
-          fileSize: uploaded.fileSize ? this.formatFileSize(uploaded.fileSize) : null,
-        } as DocumentSlot;
-      }
-      return {
-        typeId: type.id,
-        typeName: type.name,
-        isRequired: type.isRequired ?? false,
-        documentId: null,
-        documentName: null,
-        status: 'NOT_UPLOADED',
-        uploadDate: null,
-        fileSize: null,
-      } as DocumentSlot;
-    });
-  }
-
   retryLoad(): void {
     this.loadPack();
   }
@@ -207,18 +161,12 @@ export class DocumentsComponent implements OnInit {
     this.showUploadModal = true;
     this.uploadForm.patchValue({ documentType: slot.typeId });
     this.selectedFile = null;
-    this.uploadError = null;
-    this.fileValidationErrors = [];
-    this.uploadProgress = 0;
-    this.uploadStatus = 'idle';
+    this.resetUploadState();
   }
 
   /** The new copy of an expiring document, which may replace an approved one (GH-498). */
   openUploadFor(expiry: DocumentExpiry): void {
-    const name = expiry.documentTypeName.toLowerCase();
-    const slot = this.slots.find(
-      (s) => s.typeId === expiry.documentTypeId || s.typeName.toLowerCase() === name
-    );
+    const slot = slotForType(this.slots, expiry.documentTypeId, expiry.documentTypeName);
     if (slot) this.openUploadModal(slot);
   }
 
@@ -227,6 +175,10 @@ export class DocumentsComponent implements OnInit {
     this.uploadForm.reset();
     this.selectedFile = null;
     this.activeSlot = null;
+    this.resetUploadState();
+  }
+
+  private resetUploadState(): void {
     this.uploadError = null;
     this.fileValidationErrors = [];
     this.uploadProgress = 0;
@@ -322,12 +274,7 @@ export class DocumentsComponent implements OnInit {
 
   viewDocument(slot: DocumentSlot): void {
     if (!slot.documentId) return;
-    this.selectedDocument = {
-      id: slot.documentId,
-      name: slot.documentName ?? 'Document',
-      type: slot.typeName,
-      status: slot.status,
-    };
+    this.selectedDocument = slotPreview(slot, slot.documentId);
   }
 
   closeViewer(): void {
@@ -335,11 +282,7 @@ export class DocumentsComponent implements OnInit {
   }
 
   formatFileSize(bytes: number): string {
-    if (bytes === 0) return '0 Bytes';
-    const k = 1024;
-    const sizes = ['Bytes', 'KB', 'MB', 'GB'];
-    const i = Math.floor(Math.log(bytes) / Math.log(k));
-    return parseFloat((bytes / Math.pow(k, i)).toFixed(1)) + ' ' + sizes[i];
+    return formatFileSize(bytes);
   }
 
   get uploadedCount(): number {

@@ -7,7 +7,7 @@ import {
 } from '@angular/core';
 
 import { ActivatedRoute, RouterModule, Router } from '@angular/router';
-import { FormBuilder, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
+import { FormBuilder, FormGroup, ReactiveFormsModule } from '@angular/forms';
 import { AuthService } from '../../../core/services/auth.service';
 import { YearOfStudyService } from '../../../core/services/year-of-study.service';
 import { InstitutionService } from '../../../core/services/institution.service';
@@ -18,16 +18,21 @@ import { StudentProfile } from '../../../core/models/student-profile';
 import { MaterialModule } from '../../../shared/material.module';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { MatDialog } from '@angular/material/dialog';
-import { StudentRequest } from '../../../core/models/student.model';
 import { ChangePasswordDialogComponent } from './change-password-dialog/change-password-dialog.component';
 import { DeleteAccountDialogComponent } from './delete-account-dialog/delete-account-dialog.component';
 import { ErrorHandlingService, ParsedError } from '../../../core/services/error-handling.service';
-import { parseLocalDate, toLocalDateString } from '../../../core/utils/local-date';
 import { safeReturnUrl } from '../../../core/utils/safe-return-url';
 import { GENDER_OPTIONS, normalizeGender } from '../../../core/utils/gender';
 import { ErrorDisplayComponent } from '../../../shared/error-display/error-display.component';
 import { User } from '../../../core/models/user.model';
 import { contentOf } from '../../../core/models/page-response.model';
+import {
+  createProfileForm,
+  formatDateForDisplay,
+  nameById,
+  profileFormValueOf,
+  studentRequestOf,
+} from './profile-form';
 
 @Component({
   selector: 'app-profile',
@@ -54,8 +59,7 @@ export class ProfileComponent implements OnInit {
   private readonly cdr = inject(ChangeDetectorRef);
 
   currentUser: User | null = null;
-  profileForm: FormGroup;
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  profileForm: FormGroup = createProfileForm(this.fb);
   isEditing = this.returnUrl !== null;
   isSaving = false;
   institutions: readonly Institution[] = [];
@@ -66,29 +70,6 @@ export class ProfileComponent implements OnInit {
   loadError: ParsedError | null = null;
   saveError: ParsedError | null = null;
   isRetrying = false;
-
-  constructor() {
-    this.profileForm = this.fb.group({
-      firstName: ['', Validators.required],
-      lastName: ['', Validators.required],
-      email: ['', [Validators.required, Validators.email]],
-      phoneNumber: ['', [Validators.required, Validators.pattern('^[0-9]{10}$')]],
-      studentNumber: ['', Validators.required],
-      institutionId: ['', Validators.required],
-      yearOfStudyId: ['', Validators.required],
-      dateOfBirth: ['', Validators.required],
-      gender: [''],
-      specialRequirements: [''],
-      // GH-239. Not `Validators.required` here, unlike profile-setup: this screen has to be
-      // editable by students who created their profile before the field existed, and marking the
-      // whole form invalid would lock them out of changing anything else. The backend's
-      // submitApplication gate is what makes it required.
-      emergencyContactName: ['', [Validators.maxLength(150)]],
-      emergencyContactRelationship: ['', [Validators.maxLength(50)]],
-      emergencyContactPhone: ['', [Validators.pattern(/^$|^\+?[0-9 ()\-]{7,20}$/)]],
-      emergencyContactEmail: ['', [Validators.email]],
-    });
-  }
 
   ngOnInit() {
     this.currentUser = this.authService.currentUserValue;
@@ -105,33 +86,16 @@ export class ProfileComponent implements OnInit {
       this.studentService.getStudentProfile().subscribe({
         next: (profile) => {
           this.isRetrying = false;
-          // Convert date string to Date object for the datepicker
-          const dateOfBirth = profile.dateOfBirth ? parseLocalDate(profile.dateOfBirth) : null;
-          // Anything other than male or female comes back empty, so the student picks again (#539)
-          const normalizedGender = normalizeGender(profile.gender);
-
           this.studentProfile = {
             ...profile,
             institutionId: String(profile.institutionId),
             yearOfStudyId: String(profile.yearOfStudyId),
-            gender: normalizedGender,
+            // Anything other than male or female comes back empty, so the student picks
+            // again (#539)
+            gender: normalizeGender(profile.gender),
           };
-          this.profileForm.patchValue({
-            firstName: profile.firstName,
-            lastName: profile.lastName,
-            email: profile.email,
-            phoneNumber: profile.phoneNumber,
-            studentNumber: profile.studentNumber,
-            institutionId: String(profile.institutionId),
-            yearOfStudyId: String(profile.yearOfStudyId),
-            dateOfBirth: dateOfBirth,
-            gender: normalizedGender,
-            specialRequirements: profile.specialRequirements || '',
-            emergencyContactName: profile.emergencyContactName || '',
-            emergencyContactRelationship: profile.emergencyContactRelationship || '',
-            emergencyContactPhone: profile.emergencyContactPhone || '',
-            emergencyContactEmail: profile.emergencyContactEmail || '',
-          });
+          // The date of birth becomes a Date object for the datepicker
+          this.profileForm.patchValue(profileFormValueOf(this.studentProfile));
           this.cdr.markForCheck();
         },
         error: (error) => {
@@ -194,51 +158,22 @@ export class ProfileComponent implements OnInit {
   }
 
   getInstitutionName(id: string): string {
-    if (!id || !this.institutions || this.institutions.length === 0) {
-      return 'Loading...';
-    }
-    const inst = this.institutions.find((i) => String(i.id) === String(id));
-    return inst ? inst.name : 'Not found';
+    return nameById(this.institutions, id, (i) => i.name);
   }
 
   getYearOfStudyName(id: string): string {
-    if (!id || !this.yearsOfStudy || this.yearsOfStudy.length === 0) {
-      return 'Loading...';
-    }
-    const year = this.yearsOfStudy.find((y) => String(y.id) === String(id));
-    return year ? year.yearOfStudy : 'Not found';
+    return nameById(this.yearsOfStudy, id, (y) => y.yearOfStudy);
   }
 
   formatDateForDisplay(date: Date | string | null): string {
-    if (!date) return 'Not specified';
-    const dateObj = date instanceof Date ? date : parseLocalDate(date);
-    if (isNaN(dateObj.getTime())) return 'Invalid date';
-    return dateObj.toLocaleDateString('en-ZA', { year: 'numeric', month: 'long', day: 'numeric' });
+    return formatDateForDisplay(date);
   }
 
   toggleEdit() {
     this.isEditing = !this.isEditing;
     if (!this.isEditing && this.studentProfile) {
       // Reset form to original values
-      const dateOfBirth = this.studentProfile.dateOfBirth
-        ? parseLocalDate(this.studentProfile.dateOfBirth)
-        : null;
-      this.profileForm.patchValue({
-        firstName: this.studentProfile.firstName,
-        lastName: this.studentProfile.lastName,
-        email: this.studentProfile.email,
-        phoneNumber: this.studentProfile.phoneNumber,
-        studentNumber: this.studentProfile.studentNumber,
-        institutionId: this.studentProfile.institutionId,
-        yearOfStudyId: this.studentProfile.yearOfStudyId,
-        dateOfBirth: dateOfBirth,
-        gender: this.studentProfile.gender || '',
-        specialRequirements: this.studentProfile.specialRequirements || '',
-        emergencyContactName: this.studentProfile.emergencyContactName || '',
-        emergencyContactRelationship: this.studentProfile.emergencyContactRelationship || '',
-        emergencyContactPhone: this.studentProfile.emergencyContactPhone || '',
-        emergencyContactEmail: this.studentProfile.emergencyContactEmail || '',
-      });
+      this.profileForm.patchValue(profileFormValueOf(this.studentProfile));
     }
   }
 
@@ -249,27 +184,7 @@ export class ProfileComponent implements OnInit {
     if (this.profileForm.valid && !this.isSaving) {
       this.isSaving = true;
 
-      const formValue = this.profileForm.value;
-      const dateOfBirth = toLocalDateString(formValue.dateOfBirth);
-      const updateRequest: StudentRequest = {
-        firstName: formValue.firstName,
-        lastName: formValue.lastName,
-        email: formValue.email,
-        phoneNumber: formValue.phoneNumber,
-        studentNumber: formValue.studentNumber,
-        institutionId: Number(formValue.institutionId),
-        yearOfStudyId: Number(formValue.yearOfStudyId),
-        dateOfBirth: dateOfBirth,
-        gender: formValue.gender || undefined,
-        specialRequirements: formValue.specialRequirements || undefined,
-        // Sent as '' rather than undefined when cleared: the backend reads null as "not sent,
-        // leave alone" and an empty string as "remove it". This is someone else's data, so it
-        // has to be withdrawable (GH-239).
-        emergencyContactName: formValue.emergencyContactName ?? '',
-        emergencyContactRelationship: formValue.emergencyContactRelationship ?? '',
-        emergencyContactPhone: formValue.emergencyContactPhone ?? '',
-        emergencyContactEmail: formValue.emergencyContactEmail ?? '',
-      };
+      const updateRequest = studentRequestOf(this.profileForm.value);
 
       this.studentService.updateStudentProfile(updateRequest).subscribe({
         next: (response) => {

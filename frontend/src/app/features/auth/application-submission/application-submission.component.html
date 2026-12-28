@@ -196,7 +196,7 @@
         </div>
 
         <!-- Document Readiness Checklist -->
-        @if (!isLoadingDocReadiness && requiredDocTypes.length > 0) {
+        @if (!docs.loading() && docs.requiredTypes().length > 0) {
         <!-- The picked buildings, so the Documents page offers their companies' own types (#443) -->
         @let documentsQuery = { buildings: applicationForm.value.preferredBuildingIds?.join(',') || null };
         <div class="doc-readiness">
@@ -212,21 +212,17 @@
             </span>
           </div>
           <ul class="doc-readiness__list">
-            @for (dt of requiredDocTypes; track dt.id) {
+            @for (dt of docs.requiredTypes(); track dt.id) {
             <li
               class="doc-readiness__item"
-              [class.doc-readiness__item--ok]="uploadedDocTypeNames.has(dt.name.toLowerCase())"
-              [class.doc-readiness__item--missing]="
-                !uploadedDocTypeNames.has(dt.name.toLowerCase())
-              "
+              [class.doc-readiness__item--ok]="docs.isUploaded(dt.name)"
+              [class.doc-readiness__item--missing]="!docs.isUploaded(dt.name)"
             >
               <mat-icon>{{
-                uploadedDocTypeNames.has(dt.name.toLowerCase())
-                  ? 'check_circle'
-                  : 'radio_button_unchecked'
+                docs.isUploaded(dt.name) ? 'check_circle' : 'radio_button_unchecked'
               }}</mat-icon>
               <span>{{ dt.name }}</span>
-              @if (!uploadedDocTypeNames.has(dt.name.toLowerCase())) {
+              @if (!docs.isUploaded(dt.name)) {
               <a class="doc-readiness__link" routerLink="/documents" [queryParams]="documentsQuery">Upload now</a>
               }
             </li>
