@@ -18,3 +18,8 @@ backend/.env
 
 
 .playwright-cli
+
+# OpenCode generates these when it installs its plugins
+.opencode/node_modules/
+.opencode/package.json
+.opencode/package-lock.json
