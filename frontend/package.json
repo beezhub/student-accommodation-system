@@ -27,7 +27,6 @@
     "zone.js": "~0.16.4"
   },
   "devDependencies": {
-    "@angular-devkit/build-angular": "^21.2.34",
     "@angular-eslint/builder": "^21.1.0",
     "@angular-eslint/eslint-plugin": "^21.1.0",
     "@angular-eslint/eslint-plugin-template": "^21.1.0",
@@ -61,5 +60,8 @@
     "stylelint-config-standard-scss": "^11.1.0",
     "stylelint-scss": "^4.4.0",
     "typescript": "^5.9.3"
+  },
+  "overrides": {
+    "css-what": "^8.1.0"
   }
 }
