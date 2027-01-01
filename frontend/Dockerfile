@@ -23,7 +23,7 @@ RUN npm run build -- --configuration=production && \
     find dist/demo/browser -type f
 
 # Stage 2: Serve the application
-FROM nginx:1.29-alpine
+FROM nginx:1.31-alpine
 
 # Copy nginx configuration
 COPY nginx.conf /etc/nginx/nginx.conf
